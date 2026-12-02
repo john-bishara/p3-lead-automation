@@ -17,6 +17,7 @@ from .normalize import (
     normalize_email,
     normalize_phone,
     spam_score,
+    without,
 )
 
 # ------------------------------------------------------------------------------------------------ need
@@ -26,7 +27,8 @@ _NEED_WORDS = {
     "battery_storage": r"speicher|batter|\baccu",
     "ev_charger": r"wallbox|charger|ladestation|charging|ladepunkt|charge point|ladesaeule|laadpaal",
 }
-_SUPPORT = r"(von ihnen|by you|you installed|ihr (habt|hattet)|sie (haben|hatten)).{0,80}(installiert|installed|eingebaut)"
+_SUPPORT = (r"(von ihnen|by you|you installed|ihr (habt|hattet)|sie (haben|hatten))"
+            r".{0,80}(installiert|installed|eingebaut)")
 _SUPPORT2 = r"gewaehrleistung|garantie|warranty|fehlermeldung|error code|stoerung|speist .{0,20}nicht"
 _JOB = r"bewerb|application for|lebenslauf|curriculum vitae|\bcv\b|ausbildung abgeschlossen"
 _PARTNER = r"kooperation|partnership|zusammenarbeit|cooperation|partner(schaft)?\b.{0,30}(anfrage|interesse)"
@@ -115,8 +117,8 @@ def detect_budget(text: str) -> int | None:
             continue
         if not (unit or has_cur):
             # a bare number counts only as a stated budget ("so 15.000 zurückgelegt"), never a year or an area
-            ctx = fold(text[max(0, m.start() - 30):m.end() + 20])
-            if value < 1000 or 1900 <= value <= 2100 or not _BUDGET_CTX.search(ctx):
+            around = fold(text[max(0, m.start() - 30):m.end() + 20])
+            if value < 1000 or 1900 <= value <= 2100 or not _BUDGET_CTX.search(around):
                 continue
         candidates.append((m.start(), False, int(_scale(value, unit))))
     scored = []
@@ -288,7 +290,7 @@ def _company(msg: InboundMessage, body: str, bad_lines: list[str]) -> str | None
         return cand
     for ln in body.split("\n"):
         s = ln.strip()
-        if not s or len(s) > 60 or any(s in b for b in bad_lines) or "sonnenfeld" in s.lower():
+        if not s or len(s) > 60 or any(s in b or b in s for b in bad_lines) or "sonnenfeld" in s.lower():
             continue
         if (_ORG_SUFFIX.search(s) or _ORG_WORDS.search(s)) and not re.search(r"[.!?:]$", s) and \
                 len(s.split()) <= 6 and not re.search(r"^(wir|we|our|unser|for|für)\b", s, re.I):
@@ -308,7 +310,7 @@ def rules_extract(msg: InboundMessage) -> Extraction:
     body = msg.text
     full = f"{msg.subject or ''}\n{body}"
     bad = injection_hits(body) + injection_hits(" ".join(msg.form_fields.values()))
-    clean_body = "\n".join(ln for ln in body.split("\n") if ln.strip()[:200] not in bad)
+    clean_body = without(body, bad)
 
     # who is the lead?
     fwd_name, fwd_email = _forwarded_sender(body)
@@ -368,12 +370,12 @@ def rules_extract(msg: InboundMessage) -> Extraction:
         need = "service_repair"
     elif intent in ("job_application", "other"):
         need = "other"
-    fields = LeadFields(
-        name=name, company=_company(msg, clean_body, bad), email=email, phone=phone,
-        need=None if intent == "spam" else need,
-        budget_eur=detect_budget(clean_body), timeline=timeline,
-        urgency=detect_urgency(clean_body, timeline, days) if intent in ("sales_inquiry", "support") else "low",
-    )
+    fields = LeadFields.model_validate({
+        "name": name, "company": _company(msg, clean_body, bad), "email": email, "phone": phone,
+        "need": None if intent == "spam" else need,
+        "budget_eur": detect_budget(clean_body), "timeline": timeline,
+        "urgency": detect_urgency(clean_body, timeline, days) if intent in ("sales_inquiry", "support") else "low",
+    })
     if intent == "spam":
         fields = LeadFields(timeline="unknown", urgency="low")
     return Extraction(fields=fields, intent=intent, language=detect_language(full), injection_suspected=bool(bad),

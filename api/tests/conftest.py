@@ -42,5 +42,5 @@ def dev_item(item_id: str) -> dict[str, Any]:
 HOT_FORM = {
     "name": "Lena Beispiel", "email": "lena.beispiel@example.com", "phone": "0151 5550 1111", "company": "",
     "postcode": "60311", "consent": True, "received_at": "2026-11-20T10:00:00+01:00",
-    "message": "Unsere Gasheizung ist defekt, wir brauchen dringend eine Wärmepumpe. Budget ca. 25.000 €.",
+    "message": "Unsere Gasheizung ist defekt, wir brauchen so schnell wie möglich eine Wärmepumpe. Budget ca. 25.000 €.",
 }

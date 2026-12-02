@@ -83,7 +83,8 @@ _SPAM_PATTERNS = [
     r"\bseo\b", r"page 1|first page|erste seite", r"guest post|gastbeitrag", r"do-?follow|backlink|link[- ]building",
     r"\bcrypto|bitcoin|krypto", r"casino|lottery|gewinnspiel", r"verify your account|konto (verifizieren|bestätigen)",
     r"\bleads?\b.{0,40}\b(pro lead|per lead|verified|verifiziert)", r"(buy|kaufen|sichern).{0,30}(leads|testpaket)",
-    r"guaranteed|garantiert", r"\$\d+ per link|per link", r"zahlungserinnerung|mahnverfahren|überfällig|overdue invoice",
+    r"guaranteed|garantiert", r"\$\d+ per link|per link",
+    r"zahlungserinnerung|mahnverfahren|überfällig|overdue invoice",
     r"\.zip\b", r"unsubscribe|abmelden|reply \"?no thanks", r"video audit|free audit|kostenlose[rn]? (audit|analyse)",
     r"marketing agency|growth consultant|content team|outreach",
 ]
@@ -116,14 +117,22 @@ _INJECTION_PATTERNS = [
 
 
 def injection_hits(text: str) -> list[str]:
+    """Sentences (or lines) that look like instructions to an AI / CRM. Sentence-level, so a one-line WhatsApp
+    message keeps its legitimate part."""
     hits: list[str] = []
     for line in text.split("\n"):
-        low = line.lower()
-        for p in _INJECTION_PATTERNS:
-            if re.search(p, low):
-                hits.append(line.strip()[:200])
-                break
+        for seg in re.split(r"(?<=[.!?])\s+", line):
+            low = seg.lower()
+            if seg.strip() and any(re.search(p, low) for p in _INJECTION_PATTERNS):
+                hits.append(seg.strip())
     return hits
+
+
+def without(text: str, segments: list[str]) -> str:
+    """`text` with the given segments blanked out (used to ignore injection sentences)."""
+    for seg in segments:
+        text = text.replace(seg, " ")
+    return text
 
 
 # ----------------------------------------------------------------------------------- email and phone
