@@ -1,0 +1,184 @@
+"""First-reply drafts for HOT leads. Drafted, never sent: a human approves each one, and an approved draft is only
+written to the outbox folder (data/outbox/*.eml) for the mail system / n8n to pick up.
+
+Injection surface: the draft prompt contains ONLY the validated structured fields (first name, need, timeline,
+language), never the raw message, so text inside a message cannot steer the reply. A deterministic guard then
+rejects any draft that contains prices, amounts, percentages, discounts, links, phone numbers or foreign email
+addresses, and falls back to a fixed template."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .config import STAFF_DOMAIN
+from .extract_llm import parse_json_object
+from .llm import Answer, LLMClient
+from .models import LeadFields
+from .store import Store, new_id, now_iso
+
+DRAFT_PROMPT_VERSION = "draft-v1"
+TOKEN_TTL_MIN = 15
+
+DRAFT_SYSTEM = f"""You write the FIRST reply email of Sonnenfeld Energietechnik GmbH to a new sales lead.
+Input: a few validated facts about the lead (JSON). Write a short, warm, professional reply (60-120 words) in the \
+given language ("de" = German with "Sie", "en" = English) that thanks them, restates what they asked about, and \
+proposes a call or an on-site visit to plan the installation. Sign as "Ihr Team der Sonnenfeld Energietechnik" / \
+"The Sonnenfeld Energietechnik team".
+Never mention prices, amounts, budgets, percentages, discounts, subsidies, delivery dates or guarantees. No links, \
+no phone numbers, no email addresses except anfrage@{STAFF_DOMAIN}.
+Return ONLY a JSON object: {{"subject": string, "body": string}}"""
+
+_NEED_TEXT = {
+    "de": {"solar_pv": "Ihre geplante Photovoltaikanlage", "heat_pump": "Ihre geplante Wärmepumpe",
+           "battery_storage": "Ihren geplanten Batteriespeicher", "ev_charger": "Ihre geplante Wallbox",
+           "service_repair": "Ihr Serviceanliegen", "other": "Ihre Anfrage"},
+    "en": {"solar_pv": "your planned solar PV system", "heat_pump": "your planned heat pump",
+           "battery_storage": "your planned battery storage", "ev_charger": "your planned EV charger",
+           "service_repair": "your service request", "other": "your enquiry"},
+}
+
+_FORBIDDEN = [
+    (r"\d[\d.,\s]*\s*(€|eur\b|euro|k\b|tsd|tausend)|(€|eur)\s*\d", "amount"),
+    (r"\d+\s*%|prozent|percent", "percentage"),
+    (r"rabatt|discount|nachlass|gratis|kostenlos|free of charge|festpreis|fixed price|price|preis", "price/discount"),
+    (r"https?://|www\.", "link"),
+    (r"\+?\d[\d\s()/.-]{7,}\d", "phone number"),
+]
+
+
+def guard_draft(text: str) -> list[str]:
+    low = text.lower()
+    problems = [label for pat, label in _FORBIDDEN if re.search(pat, low)]
+    for em in re.findall(r"[\w.+-]+@[\w.-]+\.\w+", low):
+        if not em.endswith("@" + STAFF_DOMAIN):
+            problems.append("foreign email address")
+    return problems
+
+
+def _first_name(name: str | None) -> str | None:
+    if not name:
+        return None
+    first = name.split()[0]
+    return first if re.fullmatch(r"[A-Za-zÄÖÜäöüßéèçñ'-]{2,30}", first) else None
+
+
+def template_draft(fields: LeadFields, language: str) -> tuple[str, str]:
+    lang = "de" if language == "de" else "en"
+    need = _NEED_TEXT[lang][fields.need or "other"]
+    first = _first_name(fields.name)
+    if lang == "de":
+        greet = f"Hallo {first}," if first else "Guten Tag,"
+        return ("Ihre Anfrage bei Sonnenfeld Energietechnik",
+                f"{greet}\n\nvielen Dank für Ihre Nachricht zu {need}. Gern beraten wir Sie persönlich. "
+                "Wann passt Ihnen ein kurzes Telefonat oder ein Termin vor Ort, damit wir alles Weitere "
+                "gemeinsam planen können?\n\nViele Grüße\nIhr Team der Sonnenfeld Energietechnik")
+    greet = f"Hello {first}," if first else "Hello,"
+    return ("Your enquiry with Sonnenfeld Energietechnik",
+            f"{greet}\n\nthank you for your message about {need}. We would be glad to advise you personally. "
+            "When would suit you for a short call or an on-site visit so we can plan the next steps together?"
+            "\n\nKind regards\nThe Sonnenfeld Energietechnik team")
+
+
+def build_draft_prompt(fields: LeadFields, language: str) -> str:
+    facts = {"first_name": _first_name(fields.name), "language": "de" if language == "de" else "en",
+             "need": fields.need, "timeline": fields.timeline, "company": fields.company}
+    return f"{DRAFT_SYSTEM}\n\n### INPUT\n{json.dumps(facts, ensure_ascii=False)}"
+
+
+def make_draft(fields: LeadFields, language: str, llm: LLMClient | None, key: str) -> dict[str, Any]:
+    """Returns subject, body, source, problems, usage, est_cost_usd."""
+    usage: dict[str, int] = {}
+    cost = 0.0
+    if llm is not None:
+        answer: Answer = llm.complete("draft", key, build_draft_prompt(fields, language))
+        usage, cost = answer.usage, answer.est_cost_usd
+        data = parse_json_object(answer) if answer else None
+        if data and isinstance(data.get("subject"), str) and isinstance(data.get("body"), str):
+            subject, body = data["subject"][:200], data["body"][:4000]
+            problems = guard_draft(subject + "\n" + body)
+            if not problems:
+                return {"subject": subject, "body": body, "source": answer.source, "problems": [],
+                        "usage": usage, "est_cost_usd": cost}
+            subject, body = template_draft(fields, language)
+            return {"subject": subject, "body": body, "source": "template (model draft rejected by guard)",
+                    "problems": problems, "usage": usage, "est_cost_usd": cost}
+    subject, body = template_draft(fields, language)
+    return {"subject": subject, "body": body, "source": "template", "problems": [], "usage": usage,
+            "est_cost_usd": cost}
+
+
+def content_hash(subject: str, body: str) -> str:
+    return hashlib.sha256(f"{subject}\n{body}".encode()).hexdigest()
+
+
+# --------------------------------------------------------------------------------------- human approval
+class ApprovalError(Exception):
+    pass
+
+
+def mint_token(store: Store, draft_id: str, actor: str) -> str:
+    """Called ONLY by the UI's approve click (a human). Single-use, 15-minute, bound to the draft's content."""
+    draft = store.one("SELECT * FROM drafts WHERE id = ?", (draft_id,))
+    if draft is None:
+        raise ApprovalError("draft not found")
+    if draft["status"] != "pending_approval":
+        raise ApprovalError(f"draft is {draft['status']}")
+    token = secrets.token_urlsafe(32)
+    store.insert("approval_tokens", {
+        "token_hash": hashlib.sha256(token.encode()).hexdigest(), "draft_id": draft_id,
+        "content_hash": draft["content_hash"],
+        "expires_at": (datetime.now(UTC) + timedelta(minutes=TOKEN_TTL_MIN)).isoformat(timespec="seconds")})
+    store.audit("approval_token_issued", {"draft_id": draft_id}, actor=actor)
+    return token
+
+
+def approve(store: Store, outbox: Path, draft_id: str, token: str, actor: str) -> Path:
+    th = hashlib.sha256((token or "").encode()).hexdigest()
+    with store.tx() as c:
+        tok = c.execute("SELECT * FROM approval_tokens WHERE token_hash = ?", (th,)).fetchone()
+        draft = c.execute("SELECT * FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+        if tok is None or tok["draft_id"] != draft_id:
+            raise ApprovalError("invalid approval token")
+        if tok["used"]:
+            raise ApprovalError("approval token already used")
+        if tok["expires_at"] < now_iso():
+            raise ApprovalError("approval token expired")
+        if draft is None or draft["status"] != "pending_approval":
+            raise ApprovalError("draft is not pending approval")
+        if draft["content_hash"] != tok["content_hash"]:
+            raise ApprovalError("draft changed after the token was issued")
+        c.execute("UPDATE approval_tokens SET used = 1 WHERE token_hash = ?", (th,))
+        c.execute("UPDATE drafts SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?",
+                  (now_iso(), actor, draft_id))
+        lead = c.execute("SELECT fields FROM leads WHERE id = ?", (draft["lead_id"],)).fetchone()
+    to = json.loads(lead["fields"]).get("email") if lead else None
+    outbox.mkdir(parents=True, exist_ok=True)
+    path = outbox / f"{draft_id}.eml"
+    path.write_text(f"From: anfrage@{STAFF_DOMAIN}\nTo: {to or '[no email: reply via original channel]'}\n"
+                    f"Subject: {draft['subject']}\nX-Lead-Agent-Draft: {draft_id}\nX-Approved-By: {actor}\n\n"
+                    f"{draft['body']}\n", encoding="utf-8", newline="\n")
+    store.audit("draft_approved_to_outbox", {"draft_id": draft_id, "file": path.name}, actor=actor)
+    return path
+
+
+def reject(store: Store, draft_id: str, actor: str) -> None:
+    draft = store.one("SELECT status FROM drafts WHERE id = ?", (draft_id,))
+    if draft is None or draft["status"] != "pending_approval":
+        raise ApprovalError("draft is not pending approval")
+    store.update("drafts", "id", draft_id, status="rejected", decided_at=now_iso(), decided_by=actor)
+    store.audit("draft_rejected", {"draft_id": draft_id}, actor=actor)
+
+
+def save_draft(store: Store, lead_id: str, language: str, d: dict[str, Any]) -> str:
+    draft_id = new_id("dr")
+    store.insert("drafts", {"id": draft_id, "lead_id": lead_id, "language": language, "subject": d["subject"],
+                            "body": d["body"], "source": d["source"],
+                            "content_hash": content_hash(d["subject"], d["body"]),
+                            "status": "pending_approval", "created_at": now_iso()})
+    return draft_id
