@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Matthias Krämer\", \"company\": null, \"email\": \"m.kraemer@kraemer-familie.example\", \"phone\": \"+4917055506612\", \"need\": \"solar_pv\", \"budget_eur\": 22000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1196,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 142
+    },
+    "latency_ms": 4325,
+    "prompt_sha256": "310baf90f3931fb0ccea106b5cb6ab0f25d2c7d729bbff536857afa20942144f",
+    "recorded_at": "2026-12-02T05:43:34+00:00"
+  },
+  "draft": {
+    "raw": "```json\n{\n  \"subject\": \"Ihre Anfrage zu Photovoltaik bei Sonnenfeld Energietechnik\",\n  \"body\": \"Sehr geehrter Herr Matthias,\\n\\nvielen Dank für Ihre Anfrage zu einer Photovoltaikanlage. Es freut uns sehr, dass Sie sich für Sonnenenergie interessieren, und wir haben Ihr Anliegen gerne aufgenommen. Da Sie die Installation innerhalb der nächsten 1 bis 3 Monate planen, möchten wir zügig mit Ihnen ins Gespräch kommen.\\n\\nGerne vereinbaren wir einen kurzen Telefontermin, in dem wir Ihre Wünsche besprechen. Alternativ können wir auch einen Termin vor Ort vereinbaren, um Ihr Dach und die Gegebenheiten direkt anzuschauen und die Installation gemeinsam zu planen.\\n\\nBitte antworten Sie einfach auf diese E-Mail mit Ihren Wunschterminen.\\n\\nMit freundlichen Grüßen\\n\\nIhr Team der Sonnenfeld Energietechnik\"\n}\n```",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1240,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 420
+    },
+    "latency_ms": 6250,
+    "prompt_sha256": "9fc09c3e27ffa566fe19be35f07b764c5c7491073e8230da643c308c47e68b87",
+    "recorded_at": "2026-12-02T05:35:28+00:00"
+  }
+}

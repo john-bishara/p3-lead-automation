@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Yvonne Bachmann\", \"company\": null, \"email\": null, \"phone\": \"+4917055502290\", \"need\": \"heat_pump\", \"budget_eur\": 35000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1153,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 798
+    },
+    "latency_ms": 7064,
+    "prompt_sha256": "10446a18af809e0dbd41f86dc5f53e07cc58645b2214fff7cd28fbc7305ae3e8",
+    "recorded_at": "2026-12-02T05:42:24+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zur Wärmepumpe – Sonnenfeld Energietechnik\", \"body\": \"Sehr geehrte Frau Yvonne,\\n\\nvielen Dank für Ihre Anfrage zu einer Wärmepumpe. Schön, dass Sie sich für eine klimafreundliche Heiztechnik interessieren.\\n\\nSie möchten die Installation in den nächsten 1 bis 3 Monaten angehen – das passt gut zu unserer Planung. Gerne besprechen wir in einem kurzen Telefonat Ihre Vorstellungen und vereinbaren anschließend einen Termin vor Ort, um Ihr Gebäude und die passende Lösung gemeinsam anzuschauen.\\n\\nWann passt es Ihnen diese Woche oder nächste Woche für einen Rückruf? Antworten Sie einfach auf diese E-Mail.\\n\\nMit freundlichen Grüßen\\n\\nIhr Team der Sonnenfeld Energietechnik\\nanfrage@sonnenfeld-energie.example\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1243,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 382
+    },
+    "latency_ms": 4866,
+    "prompt_sha256": "c4f282252d9f5a9be1078207664d558e41d813bd8a3865eaa9e9b1af9903b7f9",
+    "recorded_at": "2026-12-02T05:33:44+00:00"
+  }
+}

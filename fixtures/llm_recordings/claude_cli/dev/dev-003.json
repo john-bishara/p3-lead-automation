@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"support\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Thomas Brenner\", \"company\": null, \"email\": \"thomas.brenner@example.com\", \"phone\": null, \"need\": \"service_repair\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1229,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 322
+    },
+    "latency_ms": 4765,
+    "prompt_sha256": "68568337e73ece82f1fe009e2a987d4f9f29a5bc90e92306a4043a2ad4fe8a5f",
+    "recorded_at": "2026-12-02T05:42:30+00:00"
+  }
+}

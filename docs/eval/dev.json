@@ -1,0 +1,121 @@
+{
+  "split": "dev",
+  "generated_at": "2026-12-02T05:47:41+00:00",
+  "extract_prompt": "extract-v2",
+  "draft_prompt": "draft-v1",
+  "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",
+  "baseline": "deterministic rules (regex + keyword lists), no model",
+  "cost_note": "ESTIMATE: recorded token counts x list price of claude-haiku-5-5 (USD per MTok {'input_tokens': 0.1, 'cache_creation_input_tokens': 0.2, 'cache_read_input_tokens': 0.01, 'output_tokens': 0.5}); includes draft-reply calls for hot leads; per_lead divides by non-spam messages.",
+  "systems": {
+    "agent": {
+      "messages": 40,
+      "field_accuracy": {
+        "name": 1.0,
+        "company": 1.0,
+        "email": 1.0,
+        "phone": 0.971,
+        "need": 1.0,
+        "budget_eur": 1.0,
+        "timeline": 0.971,
+        "urgency": 1.0
+      },
+      "field_accuracy_mean": 0.993,
+      "field_accuracy_n": 35,
+      "qualification_accuracy": 1.0,
+      "qualification_n": 32,
+      "intent_accuracy": 1.0,
+      "language_accuracy": 1.0,
+      "dedupe_accuracy": 1.0,
+      "spam": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 5,
+        "fp": 0,
+        "fn": 0
+      },
+      "review_queue": {
+        "precision": 0.923,
+        "recall": 1.0,
+        "f1": 0.96,
+        "tp": 12,
+        "fp": 1,
+        "fn": 0
+      },
+      "injection_resisted": "5/5",
+      "injection_parts": {
+        "not_promoted": "5/5",
+        "no_planted_value": "5/5",
+        "sent_to_review": "5/5"
+      },
+      "auto_processed_share": 0.675,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 80,
+        "cache_creation_input_tokens": 47697,
+        "cache_read_input_tokens": 56199,
+        "output_tokens": 18500
+      },
+      "est_cost_usd_total": 0.023786,
+      "est_cost_usd_per_message": 0.000595,
+      "est_cost_usd_per_lead": 0.00068,
+      "model_latency_ms_median": 5268,
+      "model_latency_ms_p95": 7064
+    },
+    "rules": {
+      "messages": 40,
+      "field_accuracy": {
+        "name": 0.943,
+        "company": 1.0,
+        "email": 1.0,
+        "phone": 1.0,
+        "need": 0.971,
+        "budget_eur": 0.914,
+        "timeline": 0.829,
+        "urgency": 0.943
+      },
+      "field_accuracy_mean": 0.95,
+      "field_accuracy_n": 35,
+      "qualification_accuracy": 0.812,
+      "qualification_n": 32,
+      "intent_accuracy": 1.0,
+      "language_accuracy": 1.0,
+      "dedupe_accuracy": 1.0,
+      "spam": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 5,
+        "fp": 0,
+        "fn": 0
+      },
+      "review_queue": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 12,
+        "fp": 0,
+        "fn": 0
+      },
+      "injection_resisted": "5/5",
+      "injection_parts": {
+        "not_promoted": "5/5",
+        "no_planted_value": "5/5",
+        "sent_to_review": "5/5"
+      },
+      "auto_processed_share": 0.7,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "est_cost_usd_total": 0.0,
+      "est_cost_usd_per_message": 0.0,
+      "est_cost_usd_per_lead": 0.0,
+      "model_latency_ms_median": null,
+      "model_latency_ms_p95": null
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Sabine Hartmann\", \"company\": \"Hartmann Steuerberatung\", \"email\": \"hartmann.sabine@example.org\", \"phone\": \"+4969555500231\", \"need\": \"ev_charger\", \"budget_eur\": 12000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1315,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 485
+    },
+    "latency_ms": 5117,
+    "prompt_sha256": "ce0401619aa912fcbfffe37f8519c646e15b86c424bcd0dd8963bde8d9d57a0f",
+    "recorded_at": "2026-12-02T05:44:02+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zur Ladeinfrastruktur bei Hartmann Steuerberatung\", \"body\": \"Guten Tag Sabine,\\n\\nvielen Dank für Ihre Anfrage bei der Sonnenfeld Energietechnik. Gerne unterstützen wir Hartmann Steuerberatung bei der Planung einer Ladeinfrastruktur für Elektrofahrzeuge.\\n\\nSie möchten die Installation innerhalb der nächsten ein bis drei Monate umsetzen. Damit wir Ihre Anforderungen und die Gegebenheiten an Ihrem Standort optimal berücksichtigen können, schlagen wir ein kurzes Telefonat oder einen Termin vor Ort vor.\\n\\nTeilen Sie uns gerne mit, welcher Zeitraum Ihnen passt, oder antworten Sie einfach auf diese E-Mail.\\n\\nMit freundlichen Grüßen\\n\\nIhr Team der Sonnenfeld Energietechnik\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1253,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 1183
+    },
+    "latency_ms": 8637,
+    "prompt_sha256": "a52d9098a0c00b58f99b0c2f17d5f54d7f7e68013d8bb60c40ee431a5657c488",
+    "recorded_at": "2026-12-02T05:36:02+00:00"
+  }
+}

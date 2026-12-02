@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Werner Haas\", \"company\": null, \"email\": \"werner.haas@example.net\", \"phone\": null, \"need\": \"ev_charger\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1020,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 517
+    },
+    "latency_ms": 6481,
+    "prompt_sha256": "777c5e5bf6b32f4459d9997a756e840bbbab772f300a524e659d8acbf9d9be01",
+    "recorded_at": "2026-12-02T05:42:50+00:00"
+  }
+}

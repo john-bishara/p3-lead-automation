@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"other\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Lena Hoffmeister\", \"company\": \"Dachdeckerei Hoffmeister\", \"email\": \"l.hoffmeister@dachdeckerei-hoffmeister.example\", \"phone\": \"+496955503317\", \"need\": \"other\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1298,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 458
+    },
+    "latency_ms": 5632,
+    "prompt_sha256": "f27f6ac0f740d561d05d1a28dbfcc2301059418274773228e22b3721c16a77ff",
+    "recorded_at": "2026-12-02T05:46:19+00:00"
+  }
+}

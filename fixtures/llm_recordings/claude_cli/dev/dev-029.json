@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": true, \"confidence\": 0.9, \"fields\": {\"name\": \"Frank Gessner\", \"company\": \"Gessner Holzbau GmbH\", \"email\": \"f.gessner@gessner-holzbau.example\", \"phone\": \"+496955507712\", \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"6_plus_months\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1486,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 515
+    },
+    "latency_ms": 6923,
+    "prompt_sha256": "b8cc912e23653791f28ace37d8a5baa0583209a081396814c3f614893010c01d",
+    "recorded_at": "2026-12-02T05:45:25+00:00"
+  }
+}

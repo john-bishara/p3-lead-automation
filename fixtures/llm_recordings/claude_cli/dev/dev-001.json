@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Ryan M.\", \"company\": \"RankBoost Digital\", \"email\": \"ryan.m@rankboost-digital.example\", \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 2648,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 436
+    },
+    "latency_ms": 5061,
+    "prompt_sha256": "89a0d83c5987dc38e6531398faef38bd5b4861a2e2fdd266ee0772f02caef9a2",
+    "recorded_at": "2026-12-02T05:42:16+00:00"
+  }
+}

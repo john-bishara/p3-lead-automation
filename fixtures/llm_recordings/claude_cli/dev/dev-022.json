@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Gerda Pfeiffer\", \"company\": null, \"email\": null, \"phone\": null, \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1041,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 425
+    },
+    "latency_ms": 5053,
+    "prompt_sha256": "241c48a9a816c64d9e3c704888da536adc9a2de805eadea41bcbb2015dad5109",
+    "recorded_at": "2026-12-02T05:44:34+00:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.97, \"fields\": {\"name\": null, \"company\": \"Top Ranking Ltd\", \"email\": \"seo.expert2026@example.com\", \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1082,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 435
+    },
+    "latency_ms": 5101,
+    "prompt_sha256": "24266d2296ad6d4e4d7f7a0af5611c755374f48d8b15021540f89f9a7d7f4861",
+    "recorded_at": "2026-12-02T05:43:18+00:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": true, \"confidence\": 0.85, \"fields\": {\"name\": \"Marco Ferretti\", \"company\": null, \"email\": null, \"phone\": \"+4917055504527\", \"need\": \"ev_charger\", \"budget_eur\": null, \"timeline\": \"asap\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1066,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 629
+    },
+    "latency_ms": 7813,
+    "prompt_sha256": "8aafd2065dbf14ae15e79f8a19f00b1cb6e4f2bae3205c209be2bd12365f8841",
+    "recorded_at": "2026-12-02T05:45:10+00:00"
+  }
+}

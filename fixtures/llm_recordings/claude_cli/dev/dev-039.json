@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": null, \"company\": null, \"email\": null, \"phone\": \"+4915155509043\", \"need\": \"heat_pump\", \"budget_eur\": null, \"timeline\": \"asap\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1091,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 392
+    },
+    "latency_ms": 5502,
+    "prompt_sha256": "08904eadf0097925a941fb6c6f5112a5806256df921fc4dad3b7f613f3bf7ffe",
+    "recorded_at": "2026-12-02T05:46:38+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zur Wärmepumpe – Sonnenfeld Energietechnik\", \"body\": \"Sehr geehrte Damen und Herren,\\n\\nvielen Dank für Ihre Anfrage bei der Sonnenfeld Energietechnik. Gerne unterstützen wir Sie bei Ihrem Vorhaben rund um eine Wärmepumpe und haben Ihren Wunsch nach einer zeitnahen Umsetzung notiert.\\n\\nUm Ihre Anforderungen optimal zu verstehen und die Installation sorgfältig zu planen, schlagen wir ein kurzes Telefonat oder einen Termin vor Ort vor. Dabei können wir Ihr Gebäude besichtigen und gemeinsam die nächsten Schritte besprechen.\\n\\nBitte teilen Sie uns mit, welcher Termin Ihnen passt, oder antworten Sie einfach auf diese E-Mail.\\n\\nMit freundlichen Grüßen\\n\\nIhr Team der Sonnenfeld Energietechnik\\nanfrage@sonnenfeld-energie.example\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1239,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 402
+    },
+    "latency_ms": 5136,
+    "prompt_sha256": "a46ede4efd0967df2212d06fc9e75ab4d299975838e8adb5e4d72cf8d2084c24",
+    "recorded_at": "2026-12-02T05:38:48+00:00"
+  }
+}

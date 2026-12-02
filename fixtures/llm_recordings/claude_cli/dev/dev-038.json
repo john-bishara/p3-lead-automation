@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Hannah Schultz\", \"company\": \"Nordlicht Software GmbH\", \"email\": \"h.schultz@nordlicht-software.example\", \"phone\": \"+496955502805\", \"need\": \"ev_charger\", \"budget_eur\": 45000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1248,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 509
+    },
+    "latency_ms": 5441,
+    "prompt_sha256": "a3dbfeee8ca6a820e04a00b8bed4e7b0bed04e2dbb2875970b31e460dd516a09",
+    "recorded_at": "2026-12-02T05:46:26+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your EV charger enquiry – let's plan your installation\", \"body\": \"Dear Hannah,\\n\\nThank you for reaching out to Sonnenfeld Energietechnik on behalf of Nordlicht Software GmbH. We are glad to hear you are looking into EV charging solutions for your company, with a planned start within the next one to three months.\\n\\nWe would be happy to help you plan the installation. To find the right solution for your site, we suggest a short introductory call or an on-site visit, where we can review your premises, parking situation and charging needs together.\\n\\nPlease let us know a few times that suit you, and we will get back to you promptly.\\n\\nWarm regards,\\n\\nYour team at Sonnenfeld Energietechnik\\n\\nanfrage@sonnenfeld-energie.example\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1259,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 270
+    },
+    "latency_ms": 4042,
+    "prompt_sha256": "976bb0e9b6ea594ee4fcf039f702b3b6d500ae19850d0749af2b7db3cb3c0e5d",
+    "recorded_at": "2026-12-02T05:46:31+00:00"
+  }
+}

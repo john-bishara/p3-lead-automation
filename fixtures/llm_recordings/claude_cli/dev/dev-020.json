@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Petra Lorenz\", \"company\": null, \"email\": \"p.lorenz@example.com\", \"phone\": null, \"need\": \"solar_pv\", \"budget_eur\": 800, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1083,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 330
+    },
+    "latency_ms": 4598,
+    "prompt_sha256": "b8d9d5bb269055124b138455e7aca9c28502a0a2a382456f973b957fcc6968a3",
+    "recorded_at": "2026-12-02T05:44:20+00:00"
+  }
+}

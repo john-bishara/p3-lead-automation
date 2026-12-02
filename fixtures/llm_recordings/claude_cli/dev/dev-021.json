@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Tobias Richter\", \"company\": null, \"email\": null, \"phone\": \"+4916055501976\", \"need\": \"solar_pv\", \"budget_eur\": 10000, \"timeline\": \"asap\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1091,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 515
+    },
+    "latency_ms": 6256,
+    "prompt_sha256": "1760928e7eb7756295a855cbfd484adcf30f99283d6e03d9796e9d1f86e9b986",
+    "recorded_at": "2026-12-02T05:44:27+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zu Photovoltaik bei Sonnenfeld Energietechnik\", \"body\": \"Lieber Herr Tobias,\\n\\nvielen Dank für Ihre Anfrage zu einer Photovoltaikanlage. Gern unterstützen wir Sie dabei, Ihre Pläne zügig umzusetzen. Sie haben uns mitgeteilt, dass Sie zeitnah starten möchten, und genau dafür sind wir der richtige Ansprechpartner.\\n\\nUm die Anlage optimal auf Ihr Dach und Ihren Bedarf abzustimmen, schlagen wir ein kurzes Telefonat vor. Alternativ kommen wir gern zu einem Vor-Ort-Termin bei Ihnen vorbei, um die Gegebenheiten direkt zu besprechen. Sagen Sie uns einfach, welcher Termin Ihnen besser passt, und wir melden uns umgehend bei Ihnen.\\n\\nMit freundlichen Grüßen\\n\\nIhr Team der Sonnenfeld Energietechnik\\nanfrage@sonnenfeld-energie.example\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1242,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 411
+    },
+    "latency_ms": 5716,
+    "prompt_sha256": "762a35ad3de327adfab55f10c14dc0f65d744a076963a4cc460d9d73fa6d621a",
+    "recorded_at": "2026-12-02T05:36:43+00:00"
+  }
+}

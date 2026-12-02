@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"James O'Connor\", \"company\": null, \"email\": \"james.oconnor@example.net\", \"phone\": null, \"need\": \"heat_pump\", \"budget_eur\": 30000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1093,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 503
+    },
+    "latency_ms": 4977,
+    "prompt_sha256": "f0abd331a1c9e724bae4476cdc163135dc1bd51d3f0e1fca2cc17a48cb5f0512",
+    "recorded_at": "2026-12-02T05:44:08+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your heat pump enquiry at Sonnenfeld Energietechnik\", \"body\": \"Dear James,\\n\\nThank you for getting in touch with Sonnenfeld Energietechnik. We are glad you are considering a heat pump.\\n\\nWe understand that you are looking to plan an installation within the next one to three months, and we would be happy to help you prepare for it.\\n\\nTo find the right solution for your situation, we suggest a short introductory call or an on-site visit, where we can look at the building together and discuss your options. Please let us know which times suit you best.\\n\\nWarm regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1235,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 722
+    },
+    "latency_ms": 7581,
+    "prompt_sha256": "52bd6e2b52ad5039488be195b6681b408416ee6dbdfebfe9277d71f95f99e564",
+    "recorded_at": "2026-12-02T05:36:17+00:00"
+  }
+}

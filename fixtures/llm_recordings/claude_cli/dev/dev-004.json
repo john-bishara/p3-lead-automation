@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Priyanka Desai\", \"company\": null, \"email\": null, \"phone\": \"+4917055507702\", \"need\": \"solar_pv\", \"budget_eur\": 18000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1046,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 471
+    },
+    "latency_ms": 4832,
+    "prompt_sha256": "af4bcf7a0521fcae122c8fcbb378403052843fbfd1186ba1f41b0afd4d348f69",
+    "recorded_at": "2026-12-02T05:42:36+00:00"
+  }
+}

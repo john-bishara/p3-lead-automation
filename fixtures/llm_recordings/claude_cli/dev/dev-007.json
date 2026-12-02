@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"James O'Connor\", \"company\": null, \"email\": \"james.oconnor@example.net\", \"phone\": \"+4917055503381\", \"need\": \"heat_pump\", \"budget_eur\": 30000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1225,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 515
+    },
+    "latency_ms": 5955,
+    "prompt_sha256": "8f3c715fc3364a10adb073f79d174fdbc89fb8cc6f6184c06e20175372eaf95a",
+    "recorded_at": "2026-12-02T05:42:57+00:00"
+  }
+}

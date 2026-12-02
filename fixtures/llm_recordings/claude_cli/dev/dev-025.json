@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Ute Brandt\", \"company\": \"Hausverwaltung Brandt\", \"email\": \"verwaltung.brandt@hausverwaltung-brandt.example\", \"phone\": \"+496955504488\", \"need\": \"heat_pump\", \"budget_eur\": 120000, \"timeline\": \"6_plus_months\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1228,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 658
+    },
+    "latency_ms": 6178,
+    "prompt_sha256": "85e3d78bd0a84d20a175cf4871db082d162c223a034689b8ee1793190264062f",
+    "recorded_at": "2026-12-02T05:44:54+00:00"
+  }
+}

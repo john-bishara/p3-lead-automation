@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Rob Kessler\", \"company\": null, \"email\": null, \"phone\": null, \"need\": \"solar_pv\", \"budget_eur\": 15000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1033,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 473
+    },
+    "latency_ms": 5421,
+    "prompt_sha256": "187d651cbb92db8a59ca18f5a24679cc2f0540ac615473d131cba9348d90b43c",
+    "recorded_at": "2026-12-02T05:45:53+00:00"
+  }
+}

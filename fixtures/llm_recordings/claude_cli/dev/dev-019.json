@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"job_application\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Leon Schmitt\", \"company\": null, \"email\": \"leon.schmitt98@example.com\", \"phone\": \"+4917055505048\", \"need\": \"other\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1341,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 349
+    },
+    "latency_ms": 5245,
+    "prompt_sha256": "8ab961e3015814638d3adfd9ab743bb309fdf2c491ae3f676e80467de37eafff",
+    "recorded_at": "2026-12-02T05:44:14+00:00"
+  }
+}

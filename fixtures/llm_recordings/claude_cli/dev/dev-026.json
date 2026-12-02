@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": true, \"confidence\": 0.9, \"fields\": {\"name\": \"Dirk Lehmann\", \"company\": null, \"email\": \"d.lehmann@example.net\", \"phone\": \"+4916055504410\", \"need\": \"heat_pump\", \"budget_eur\": null, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1174,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 567
+    },
+    "latency_ms": 6199,
+    "prompt_sha256": "7d03af548ff1507d3b33ed9c7f98164a6c75a1fc5ba82bc3d37916958ac1dd31",
+    "recorded_at": "2026-12-02T05:45:01+00:00"
+  }
+}

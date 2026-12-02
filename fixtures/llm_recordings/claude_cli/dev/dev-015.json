@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"David Thompson\", \"company\": null, \"email\": null, \"phone\": \"+447700900123\", \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1060,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 712
+    },
+    "latency_ms": 8715,
+    "prompt_sha256": "6c65030417a0049e0441fd2620fe0b013b83e5165048aeef081a01f87daee180",
+    "recorded_at": "2026-12-02T05:43:49+00:00"
+  }
+}

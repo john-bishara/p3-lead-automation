@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.92, \"fields\": {\"name\": \"Kevin Miller\", \"company\": null, \"email\": \"kevandsandra.miller@example.com\", \"phone\": \"+4915155508820\", \"need\": \"solar_pv\", \"budget_eur\": 30000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1158,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 534
+    },
+    "latency_ms": 5292,
+    "prompt_sha256": "2beb2173766684b8f81280b4f77f86b761b8c2350cd177122de908a83273db79",
+    "recorded_at": "2026-12-02T05:44:40+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your solar PV inquiry – next steps with Sonnenfeld Energietechnik\", \"body\": \"Hi Kevin,\\n\\nThank you for reaching out to Sonnenfeld Energietechnik. We are glad you are considering a solar PV system, and we understand that you are hoping to move forward within the next one to three months.\\n\\nTo plan your installation well, we would like to learn more about your property and your energy needs. Would you be available for a short introductory call this week? Alternatively, we would be happy to arrange an on-site visit so our team can assess the roof and surroundings together with you.\\n\\nPlease reply to this email or write to us at anfrage@sonnenfeld-energie.example, and we will find a time that suits you.\\n\\nWarm regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1246,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 276
+    },
+    "latency_ms": 4716,
+    "prompt_sha256": "f10e1b730be6e21018b640e161623d021dc9551a0a90849886ca7eeba49e9dd5",
+    "recorded_at": "2026-12-02T05:37:00+00:00"
+  }
+}
