@@ -1,0 +1,202 @@
+[
+  {
+    "contact_id": "C-001",
+    "name": "Thomas Brenner",
+    "company": null,
+    "email": "thomas.brenner@example.com",
+    "phone": "+4915155500112",
+    "created_at": "2026-01-14T10:22:00+01:00"
+  },
+  {
+    "contact_id": "C-002",
+    "name": "Sabine Hartmann",
+    "company": "Hartmann Steuerberatung",
+    "email": "s.hartmann@hartmann-stb.example",
+    "phone": "+496955500231",
+    "created_at": "2026-03-03T09:15:00+01:00"
+  },
+  {
+    "contact_id": "C-003",
+    "name": "Michael Okafor",
+    "company": null,
+    "email": "m.okafor@example.net",
+    "phone": "+4917055500347",
+    "created_at": "2026-01-28T16:40:00+01:00"
+  },
+  {
+    "contact_id": "C-004",
+    "name": "Petra Lindqvist",
+    "company": null,
+    "email": "petra.lindqvist@example.org",
+    "phone": null,
+    "created_at": "2026-02-09T11:05:00+01:00"
+  },
+  {
+    "contact_id": "C-005",
+    "name": "Andreas Kowalczyk",
+    "company": "Kowalczyk Metallbau GmbH",
+    "email": "a.kowalczyk@kowalczyk-metallbau.example",
+    "phone": "+496955500418",
+    "created_at": "2026-02-17T14:30:00+01:00"
+  },
+  {
+    "contact_id": "C-006",
+    "name": "Emily Carter",
+    "company": null,
+    "email": "emily.carter@example.com",
+    "phone": "+4916055500529",
+    "created_at": "2026-03-11T19:02:00+01:00"
+  },
+  {
+    "contact_id": "C-007",
+    "name": "Jürgen Seidel",
+    "company": null,
+    "email": null,
+    "phone": "+4915155500633",
+    "created_at": "2026-03-24T08:47:00+01:00"
+  },
+  {
+    "contact_id": "C-008",
+    "name": "Fatma Yıldız",
+    "company": null,
+    "email": "fatma.yildiz@example.net",
+    "phone": "+4917055500744",
+    "created_at": "2026-04-02T13:20:00+01:00"
+  },
+  {
+    "contact_id": "C-009",
+    "name": "Ralf Becker",
+    "company": "Autohaus Becker",
+    "email": "r.becker@autohaus-becker.example",
+    "phone": "+496955500855",
+    "created_at": "2026-04-15T10:10:00+01:00"
+  },
+  {
+    "contact_id": "C-010",
+    "name": "Claudia Neumann",
+    "company": "WEG Lindenstraße 14",
+    "email": "claudia.neumann@example.org",
+    "phone": "+4915155500966",
+    "created_at": "2026-04-29T17:35:00+01:00"
+  },
+  {
+    "contact_id": "C-011",
+    "name": "David Thompson",
+    "company": null,
+    "email": "d.thompson@example.com",
+    "phone": "+447700900123",
+    "created_at": "2026-05-06T12:00:00+01:00"
+  },
+  {
+    "contact_id": "C-012",
+    "name": "Helga Schäfer",
+    "company": null,
+    "email": null,
+    "phone": "+496955501077",
+    "created_at": "2026-06-18T09:30:00+01:00"
+  },
+  {
+    "contact_id": "C-013",
+    "name": "Markus Wolff",
+    "company": "Wolff Logistik GmbH",
+    "email": "markus.wolff@wolff-logistik.example",
+    "phone": "+4916055501188",
+    "created_at": "2026-05-20T15:45:00+01:00"
+  },
+  {
+    "contact_id": "C-014",
+    "name": "Priya Raman",
+    "company": null,
+    "email": "priya.raman@example.net",
+    "phone": "+4917055501299",
+    "created_at": "2026-06-02T20:12:00+01:00"
+  },
+  {
+    "contact_id": "C-015",
+    "name": "Stefan Krüger",
+    "company": null,
+    "email": "stefan.krueger@example.com",
+    "phone": null,
+    "created_at": "2026-06-09T07:55:00+01:00"
+  },
+  {
+    "contact_id": "C-016",
+    "name": "Monika Fischer",
+    "company": "Bäckerei Fischer",
+    "email": "info@baeckerei-fischer.example",
+    "phone": "+496955501310",
+    "created_at": "2026-06-23T11:11:00+01:00"
+  },
+  {
+    "contact_id": "C-017",
+    "name": "Lukas Hoffmann",
+    "company": null,
+    "email": "lukas.hoffmann@example.org",
+    "phone": "+4915155501421",
+    "created_at": "2026-07-07T18:25:00+01:00"
+  },
+  {
+    "contact_id": "C-018",
+    "name": "Sarah Mitchell",
+    "company": "Mitchell Design Studio",
+    "email": "sarah@mitchell-design.example",
+    "phone": "+4916055501532",
+    "created_at": "2026-07-21T10:40:00+01:00"
+  },
+  {
+    "contact_id": "C-019",
+    "name": "Klaus Dietrich",
+    "company": null,
+    "email": "k.dietrich@example.net",
+    "phone": "+496955501643",
+    "created_at": "2026-02-12T14:05:00+01:00"
+  },
+  {
+    "contact_id": "C-020",
+    "name": "Anja Zimmermann",
+    "company": null,
+    "email": "anja.zimmermann@example.com",
+    "phone": "+4917055501754",
+    "created_at": "2026-08-04T09:00:00+01:00"
+  },
+  {
+    "contact_id": "C-021",
+    "name": "Oliver Grant",
+    "company": "Grant & Partners Consulting",
+    "email": "o.grant@grantpartners.example",
+    "phone": "+447700900456",
+    "created_at": "2026-08-19T16:30:00+01:00"
+  },
+  {
+    "contact_id": "C-022",
+    "name": "Bernd Schulze",
+    "company": "Schulze Landtechnik",
+    "email": "b.schulze@schulze-landtechnik.example",
+    "phone": null,
+    "created_at": "2026-09-01T08:20:00+01:00"
+  },
+  {
+    "contact_id": "C-023",
+    "name": "Ingrid Maier",
+    "company": null,
+    "email": "ingrid.maier@example.org",
+    "phone": "+4915155501865",
+    "created_at": "2026-09-15T13:50:00+01:00"
+  },
+  {
+    "contact_id": "C-024",
+    "name": "Tobias Richter",
+    "company": null,
+    "email": null,
+    "phone": "+4916055501976",
+    "created_at": "2026-03-30T17:10:00+01:00"
+  },
+  {
+    "contact_id": "C-025",
+    "name": "Elena Popescu",
+    "company": null,
+    "email": "elena.popescu@example.com",
+    "phone": "+4917055502087",
+    "created_at": "2026-10-06T10:35:00+01:00"
+  }
+]
