@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+/* Lead desk: warm paper, graphite ink, a solar-amber accent for "hot", slate for "cold". */
+@theme {
+  --color-paper: #f4f1ea;
+  --color-panel: #fbfaf6;
+  --color-ink: #1d1f22;
+  --color-muted: #5f6368;
+  --color-line: #d9d4c7;
+  --color-accent: #b45309;
+  --color-accent-dark: #8a3f06;
+  --color-hot: #c2410c;
+  --color-hot-soft: #fde6d6;
+  --color-warm: #a16207;
+  --color-warm-soft: #fbf0cc;
+  --color-cold: #3f5f7a;
+  --color-cold-soft: #e1eaf2;
+  --color-ok: #2f6b4f;
+  --color-ok-soft: #dcece3;
+  --color-alert: #b3261e;
+  --color-alert-soft: #f7dfdc;
+  --font-sans: "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

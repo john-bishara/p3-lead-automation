@@ -37,3 +37,4 @@ Thumbs.db
 
 # local CRM sink (CSV adapter) and audit outputs
 crm_out/
+.claude/launch.json
