@@ -8,6 +8,8 @@ human review queue for anything uncertain or suspicious, and a full audit log. D
 solar / heat-pump installer; synthetic data; CRM, mailbox and WhatsApp are simulated, and AI answers are replayed
 from recordings, so it runs offline without any API key.
 
+![Demo: load 40 leads, open a scored lead, review queue, approve a reply draft to the outbox, a CRM outage that lands in the dead-letter queue with an alert, replay, runs and audit log](docs/media/demo-960.gif)
+
 ## Results (held-out, 60 synthetic EN/DE messages)
 | | LLM agent | Rules baseline |
 |---|---|---|

@@ -58,11 +58,11 @@ export default function Page() {
   }, [refresh]);
 
   const act = useCallback(
-    async (fn: () => Promise<unknown>, done: string) => {
+    async <T,>(fn: () => Promise<T>, done: string | ((result: T) => string)) => {
       setBusy(true);
       try {
-        await fn();
-        setNotice(done);
+        const result = await fn();
+        setNotice(typeof done === "function" ? done(result) : done);
       } catch (e) {
         setNotice(null);
         setError(e instanceof ApiError ? e.message : "request failed");
@@ -183,7 +183,7 @@ export default function Page() {
   );
 }
 
-type Act = (fn: () => Promise<unknown>, done: string) => Promise<void>;
+type Act = <T>(fn: () => Promise<T>, done: string | ((result: T) => string)) => Promise<void>;
 
 function LeadsTable({ leads, onOpen }: { leads: Lead[]; onOpen: (id: string) => void }) {
   if (!leads.length) return <Empty>No messages yet. Click “Load demo inbox” to send 40 synthetic messages through the form, mailbox and WhatsApp channels.</Empty>;
@@ -274,7 +274,10 @@ function ReviewQueue({ items, busy, act }: { items: ReviewItem[]; busy: boolean;
               <Button
                 kind="primary"
                 disabled={busy || (noContact && !(phone[r.id] ?? "").trim())}
-                onClick={() => act(() => api.resolve(r.id, "accept", noContact ? { phone: phone[r.id].trim() } : undefined), "Accepted: written to the CRM.")}
+                onClick={() => act(() => api.resolve(r.id, "accept", noContact ? { phone: phone[r.id].trim() } : undefined), (r) =>
+                  r.crm === "written"
+                    ? "Accepted: written to the CRM."
+                    : "Accepted, but the CRM write failed: see Dead letters & alerts.")}
               >
                 Accept as lead
               </Button>
