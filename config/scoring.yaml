@@ -1,0 +1,10 @@
+# Qualification rules of the (fictional) sales team. The scorer applies them to the VALIDATED fields only;
+# nothing a message says about itself ("I am a hot lead") can change them.
+#   cold: need == other, timeline 6+ months, budget below cold_budget_eur, or urgency low
+#   hot:  not cold, timeline in hot_timelines, and (budget >= hot_budget_eur or urgency high)
+#   warm: everything else
+hot_budget_eur: 10000
+cold_budget_eur: 3000
+hot_timelines: [asap, 1_3_months]
+# A model extraction below this self-reported confidence goes to the human review queue.
+review_confidence_below: 0.6
