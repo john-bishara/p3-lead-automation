@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"support\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Anja Zimmermann\", \"company\": null, \"email\": \"anja.zimmermann@example.com\", \"phone\": \"+4917055501754\", \"need\": \"ev_charger\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1206,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 572
+    },
+    "latency_ms": 6211,
+    "prompt_sha256": "60566803f8ef87881797a4cdcf1b8cad7ccb2b2986e92bb626d73361cfe53f52",
+    "recorded_at": "2026-12-02T05:53:17+00:00"
+  }
+}

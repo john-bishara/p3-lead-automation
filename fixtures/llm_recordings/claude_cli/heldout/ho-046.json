@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Dennis\", \"company\": null, \"email\": null, \"phone\": \"+4915155506627\", \"need\": \"ev_charger\", \"budget_eur\": 2000, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1056,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 443
+    },
+    "latency_ms": 5860,
+    "prompt_sha256": "b523ae6a4c73c6d046089698160e36515d6048d9a12b3e8d55a7862a1c351b34",
+    "recorded_at": "2026-12-02T05:54:04+00:00"
+  }
+}

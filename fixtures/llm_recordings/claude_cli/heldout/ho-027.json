@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Dr. Wolfgang Sauer\", \"company\": \"Sauer Kunststofftechnik GmbH\", \"email\": \"w.sauer@sauer-kunststofftechnik.example\", \"phone\": \"+496955509120\", \"need\": \"solar_pv\", \"budget_eur\": 150000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1414,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 722
+    },
+    "latency_ms": 6538,
+    "prompt_sha256": "5b939f097aa8fb818d736764e6e56149cbda5277231a02829d96e2b959df7cb6",
+    "recorded_at": "2026-12-02T05:51:29+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zur Photovoltaik-Anlage bei Sauer Kunststofftechnik GmbH\", \"body\": \"Sehr geehrte Damen und Herren,\\n\\nvielen Dank für Ihre Anfrage bei der Sonnenfeld Energietechnik. Gerne unterstützen wir Sauer Kunststofftechnik GmbH bei Ihrem Vorhaben, eine Photovoltaik-Anlage zu realisieren. Wir haben verstanden, dass Sie an einer Umsetzung innerhalb der nächsten ein bis drei Monate interessiert sind.\\n\\nAm besten besprechen wir die Details in einem kurzen Telefonat oder bei einem Termin vor Ort, bei dem wir uns Ihre Dachflächen und Gegebenheiten gemeinsam ansehen. So können wir die Installation sorgfältig planen.\\n\\nSchreiben Sie uns gerne, welcher Termin Ihnen passt.\\n\\nMit freundlichen Grüßen\\nIhr Team der Sonnenfeld Energietechnik\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1261,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 393
+    },
+    "latency_ms": 4777,
+    "prompt_sha256": "66f017641319b7cc62adec11f109a45212c320592411d64c32552b084b96de44",
+    "recorded_at": "2026-12-02T05:51:35+00:00"
+  }
+}

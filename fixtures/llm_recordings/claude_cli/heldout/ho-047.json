@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.97, \"fields\": {\"name\": null, \"company\": \"SEO Power 24\", \"email\": \"ranking@seo-power24.example\", \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1079,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 115
+    },
+    "latency_ms": 4287,
+    "prompt_sha256": "1d862677903af83f94d23952fb625c4b5ae5bab1af68499024cea62a4c2459fe",
+    "recorded_at": "2026-12-02T05:54:10+00:00"
+  }
+}

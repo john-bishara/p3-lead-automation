@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": true, \"confidence\": 0.85, \"fields\": {\"name\": \"Richard Hale\", \"company\": \"Hale Machinery GmbH\", \"email\": \"r.hale@halemachinery.example\", \"phone\": \"+447700900245\", \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"6_plus_months\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1164,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 495
+    },
+    "latency_ms": 5928,
+    "prompt_sha256": "467f12c72e692315b4b77df24ace9cef4da68199bbffb776fe261e8b41e515f8",
+    "recorded_at": "2026-12-02T05:53:57+00:00"
+  }
+}

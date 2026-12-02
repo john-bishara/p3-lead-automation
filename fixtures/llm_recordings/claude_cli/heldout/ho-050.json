@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.8, \"fields\": {\"name\": \"Hollie Burns\", \"company\": null, \"email\": null, \"phone\": null, \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1002,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 439
+    },
+    "latency_ms": 5538,
+    "prompt_sha256": "83c878704f17403ae338754f9a85bddc322c11dbf8978e5276ed4143c1cd3e7a",
+    "recorded_at": "2026-12-02T05:54:28+00:00"
+  }
+}

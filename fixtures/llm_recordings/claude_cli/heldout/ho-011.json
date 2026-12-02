@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Markus Wolff\", \"company\": \"Wolff Logistik GmbH\", \"email\": \"m.wolff@wolff-gruppe.example\", \"phone\": null, \"need\": \"ev_charger\", \"budget_eur\": 40000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1263,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 147
+    },
+    "latency_ms": 3768,
+    "prompt_sha256": "ae8f736d24ef5a6664a31cc78481a87808ae9c683f5972c451712fb564ba68b9",
+    "recorded_at": "2026-12-02T05:49:20+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zur Wallbox-Installation bei Wolff Logistik GmbH\", \"body\": \"Sehr geehrter Herr Markus,\\n\\nvielen Dank für Ihre Anfrage bei der Sonnenfeld Energietechnik GmbH. Gern unterstützen wir Wolff Logistik GmbH bei der Planung Ihrer Ladeinfrastruktur für Elektrofahrzeuge.\\n\\nWir haben Ihre Angaben aufgenommen: Die Umsetzung ist innerhalb der nächsten 1 bis 3 Monate geplant. Um den Bedarf Ihres Betriebs genau zu verstehen und die passende Lösung zu finden, würden wir uns gern kurz telefonisch mit Ihnen austauschen. Alternativ können wir auch einen Termin vor Ort vereinbaren, bei dem wir die Gegebenheiten direkt begutachten.\\n\\nSagen Sie uns einfach, welcher Termin Ihnen passt.\\n\\nMit freundlichen Grüßen\\nIhr Team der Sonnenfeld Energietechnik\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1254,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 405
+    },
+    "latency_ms": 5419,
+    "prompt_sha256": "c9c86208ef10ac8ff2abc8960eee416a00ac8a052638042f8693297de0aa00b4",
+    "recorded_at": "2026-12-02T05:49:27+00:00"
+  }
+}

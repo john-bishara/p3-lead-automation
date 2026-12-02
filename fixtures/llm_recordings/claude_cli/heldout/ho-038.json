@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Lisa Brückner\", \"company\": \"Leadwerk Agentur\", \"email\": \"l.brueckner@leadwerk-agentur.example\", \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1349,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 133
+    },
+    "latency_ms": 3724,
+    "prompt_sha256": "8536974af81f30f4ae4711e537d1361366f3f3be113517c5576e0f777d55b138",
+    "recorded_at": "2026-12-02T05:53:03+00:00"
+  }
+}

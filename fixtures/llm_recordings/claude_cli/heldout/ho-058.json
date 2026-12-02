@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"other\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Giovanni Russo\", \"company\": \"Da Giovanni\", \"email\": null, \"phone\": \"+4915155507461\", \"need\": \"solar_pv\", \"budget_eur\": 25000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1097,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 592
+    },
+    "latency_ms": 6741,
+    "prompt_sha256": "693514bb99a2d0d3d52cd9956b76c3d05f892e8f0f6e02a8a054ee8596da87eb",
+    "recorded_at": "2026-12-02T05:55:43+00:00"
+  }
+}

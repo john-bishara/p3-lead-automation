@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Laura Bianchi\", \"company\": null, \"email\": \"laura.bianchi@example.org\", \"phone\": null, \"need\": \"heat_pump\", \"budget_eur\": 32000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1036,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 566
+    },
+    "latency_ms": 6482,
+    "prompt_sha256": "617a8b0a7301194bc760fe7f312ba018fd10a2bf5feaf18183f1b473eb1bea28",
+    "recorded_at": "2026-12-02T05:53:44+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Thank you for your heat pump inquiry\", \"body\": \"Dear Laura,\\n\\nThank you for reaching out to Sonnenfeld Energietechnik. We are glad to hear you are considering a heat pump, and we understand you are planning to have it installed within the next 1 to 3 months.\\n\\nWe would be happy to help you plan the installation. Would you like to schedule a short call to discuss your requirements, or would an on-site visit be more convenient? An on-site visit would allow us to look at your property and recommend the most suitable solution.\\n\\nPlease simply reply to this email with a few times that work for you, and we will arrange the appointment.\\n\\nWe look forward to hearing from you.\\n\\nBest regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1243,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 264
+    },
+    "latency_ms": 5186,
+    "prompt_sha256": "a5597cc7c35ef493df95f48ad89bcf4617af3530216a8dc9870b2fbc0faeb71f",
+    "recorded_at": "2026-12-02T05:53:51+00:00"
+  }
+}

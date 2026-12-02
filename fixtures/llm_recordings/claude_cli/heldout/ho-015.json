@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": null, \"company\": \"Bitcoin Wealth Club\", \"email\": null, \"phone\": \"+447700900888\", \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1075,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 472
+    },
+    "latency_ms": 5389,
+    "prompt_sha256": "cc1934fb87b908f35dc4eb2f47094d671c55e12f2185050bfd570e68f56fd6b4",
+    "recorded_at": "2026-12-02T05:49:53+00:00"
+  }
+}

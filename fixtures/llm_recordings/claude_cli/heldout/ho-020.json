@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"support\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Mark Jensen\", \"company\": null, \"email\": \"mark.jensen@example.com\", \"phone\": null, \"need\": \"heat_pump\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1095,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 119
+    },
+    "latency_ms": 4979,
+    "prompt_sha256": "4132c501af40824549b1b06d17d4e3e709fc7ca2691282bbb464fa966e0a06cc",
+    "recorded_at": "2026-12-02T05:50:26+00:00"
+  }
+}

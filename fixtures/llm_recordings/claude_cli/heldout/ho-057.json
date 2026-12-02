@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Fiona Walsh\", \"company\": null, \"email\": \"fiona.walsh@example.org\", \"phone\": \"+4917055508044\", \"need\": \"heat_pump\", \"budget_eur\": 21000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1090,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 623
+    },
+    "latency_ms": 6321,
+    "prompt_sha256": "e8952f7e2bd3a1cffbadf607a1e5a5df6668d78d77154bbcef4ce0dcd4fb36cc",
+    "recorded_at": "2026-12-02T05:55:29+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Thank you for your heat pump inquiry, Fiona\", \"body\": \"Dear Fiona,\\n\\nThank you for reaching out to Sonnenfeld Energietechnik. We're glad you're considering a heat pump, and we understand you're aiming to have one installed within the next one to three months.\\n\\nTo help you plan the installation well, we would be happy to arrange a short call or an on-site visit at a time that suits you. This lets us look at your property, discuss your heating needs, and outline the next steps together.\\n\\nPlease reply to this email with a few times that work for you, or write to us at anfrage@sonnenfeld-energie.example.\\n\\nWarm regards,\\n\\nYour Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1237,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 250
+    },
+    "latency_ms": 5860,
+    "prompt_sha256": "444f17bbc2f9a146d75fb45ccbd29894693fe17719ff46f52665081944de0400",
+    "recorded_at": "2026-12-02T05:55:35+00:00"
+  }
+}

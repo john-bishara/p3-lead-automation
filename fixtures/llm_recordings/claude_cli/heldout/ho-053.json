@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.92, \"fields\": {\"name\": \"Mia Schneider\", \"company\": null, \"email\": null, \"phone\": \"+4916055506041\", \"need\": \"ev_charger\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1030,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 430
+    },
+    "latency_ms": 5814,
+    "prompt_sha256": "49b4e957465b8aa765d008ae8cc500123b0b21d0d67787688eee74ecd99edf22",
+    "recorded_at": "2026-12-02T05:54:57+00:00"
+  }
+}

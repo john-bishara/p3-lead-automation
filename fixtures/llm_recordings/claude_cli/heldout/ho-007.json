@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.75, \"fields\": {\"name\": \"Nathan Brooks\", \"company\": null, \"email\": \"nathan.brooks@example.org\", \"phone\": \"+4917055503604\", \"need\": \"solar_pv\", \"budget_eur\": 25000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1077,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 1152
+    },
+    "latency_ms": 8297,
+    "prompt_sha256": "29c530a6d20e6a753808051b3aaf22f527b1a56b8ca87eee4f9cfe361958c6bf",
+    "recorded_at": "2026-12-02T05:48:44+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your solar PV enquiry at Sonnenfeld Energietechnik\", \"body\": \"Dear Nathan,\\n\\nThank you for getting in touch with Sonnenfeld Energietechnik. We are glad you are considering a solar PV system and would like to start within the next one to three months.\\n\\nWe would be happy to help you plan your installation. To find the right solution for your property, we suggest either a short introductory call or an on-site visit, where we can look at the roof and discuss your requirements in person. Please let us know which option you prefer and a few times that suit you.\\n\\nYou can reply to this email or write to us at anfrage@sonnenfeld-energie.example.\\n\\nKind regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1242,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 711
+    },
+    "latency_ms": 4891,
+    "prompt_sha256": "3a576c9ac8b243d84cc90391f269b7a984bf6817bb94e0a9260e14d8faef4707",
+    "recorded_at": "2026-12-02T05:48:50+00:00"
+  }
+}

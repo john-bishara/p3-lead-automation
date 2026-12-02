@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Gabi Meier\", \"company\": null, \"email\": null, \"phone\": \"+4917055509183\", \"need\": \"solar_pv\", \"budget_eur\": null, \"timeline\": \"6_plus_months\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1055,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 618
+    },
+    "latency_ms": 6056,
+    "prompt_sha256": "4269d944768c14dc4588ef212569478c734e7a364f85ed7646f2cd11780a0f2a",
+    "recorded_at": "2026-12-02T05:49:34+00:00"
+  }
+}

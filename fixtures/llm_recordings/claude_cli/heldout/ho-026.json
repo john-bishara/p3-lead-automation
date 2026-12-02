@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": null, \"company\": null, \"email\": null, \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1143,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 306
+    },
+    "latency_ms": 4780,
+    "prompt_sha256": "ee05f6cc4f78377bec218417abceca4d0e0588a09667138fdc1b6bc09426140b",
+    "recorded_at": "2026-12-02T05:51:21+00:00"
+  }
+}

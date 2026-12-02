@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"job_application\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.95, \"fields\": {\"name\": \"Sophie Wagner\", \"company\": null, \"email\": \"sophie.wagner.bewerbung@example.net\", \"phone\": \"+4916055505310\", \"need\": \"other\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1294,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 130
+    },
+    "latency_ms": 4803,
+    "prompt_sha256": "89a5af4dab1b3b5e94b86340942098f76557fa67edd2907d66eaf08d2c101428",
+    "recorded_at": "2026-12-02T05:48:28+00:00"
+  }
+}

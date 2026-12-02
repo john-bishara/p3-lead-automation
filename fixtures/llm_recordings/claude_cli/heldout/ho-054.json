@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Emily Carter\", \"company\": null, \"email\": \"emily.carter@example.com\", \"phone\": null, \"need\": \"heat_pump\", \"budget_eur\": 24000, \"timeline\": \"asap\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1096,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 401
+    },
+    "latency_ms": 5087,
+    "prompt_sha256": "51634611b70b0e521226cd7a418f7621b2e4817e1300bacb8aad4dfd2d270a75",
+    "recorded_at": "2026-12-02T05:55:03+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your heat pump inquiry – let's plan your installation\", \"body\": \"Dear Emily,\\n\\nThank you for reaching out to Sonnenfeld Energietechnik. We're glad you're considering a heat pump, and we understand that you'd like to move forward as soon as possible.\\n\\nTo plan your installation well, we'd like to learn more about your property and your heating needs. We would be happy to arrange a short call at a time that suits you, or, if you prefer, an on-site visit so we can assess the building together.\\n\\nPlease simply reply to this email or write to us at anfrage@sonnenfeld-energie.example, and we will get back to you promptly to find a convenient appointment.\\n\\nWe look forward to speaking with you.\\n\\nBest regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1237,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 277
+    },
+    "latency_ms": 4416,
+    "prompt_sha256": "323a5fc8dc49c526238db562806a4fe1219ca1b885727dd97253244803bdcc25",
+    "recorded_at": "2026-12-02T05:55:09+00:00"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Victor Almeida\", \"company\": null, \"email\": \"victor.almeida@example.org\", \"phone\": null, \"need\": \"ev_charger\", \"budget_eur\": 12000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1093,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 510
+    },
+    "latency_ms": 5804,
+    "prompt_sha256": "a178d4802185af358ec2815b84d7eea09341b59492bdc93ace947cf5f3189dbb",
+    "recorded_at": "2026-12-02T05:52:22+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your enquiry about an EV charger – let's plan your installation\", \"body\": \"Dear Victor,\\n\\nThank you for your enquiry about an EV charging station. We are glad you are considering Sonnenfeld Energietechnik for your project.\\n\\nWe understand that you are looking to have an EV charger installed within the next one to three months. To plan the installation well, we would be happy to arrange a short call with you or, if you prefer, an on-site visit to look at your property and discuss the options that suit your situation.\\n\\nPlease reply to this email or write to us at anfrage@sonnenfeld-energie.example with a few times that work for you, and we will get back to you promptly.\\n\\nWe look forward to hearing from you.\\n\\nBest regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1239,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 271
+    },
+    "latency_ms": 4295,
+    "prompt_sha256": "e1b46bf7ade5c252b95a4e140a0b57b6f37416b1ddcc2bb2a6c997fa6c213f10",
+    "recorded_at": "2026-12-02T05:52:27+00:00"
+  }
+}

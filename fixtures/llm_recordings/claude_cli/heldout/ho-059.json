@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"support\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Petra Roth\", \"company\": null, \"email\": null, \"phone\": \"+4915155508257\", \"need\": \"heat_pump\", \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1101,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 349
+    },
+    "latency_ms": 4378,
+    "prompt_sha256": "7dfaee90e8317b7c81be148e06533400cb3f316120323d868172aefdccd7f4f1",
+    "recorded_at": "2026-12-02T05:55:49+00:00"
+  }
+}

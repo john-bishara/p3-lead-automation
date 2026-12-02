@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.8, \"fields\": {\"name\": \"H. Schäfer\", \"company\": null, \"email\": null, \"phone\": \"+496955501077\", \"need\": \"heat_pump\", \"budget_eur\": 20000, \"timeline\": \"unknown\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1101,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 683
+    },
+    "latency_ms": 6124,
+    "prompt_sha256": "a9930f52e4b7b4fad72608ff89142c47eac7d6e52d6a1abc6b216c0c2f87ea31",
+    "recorded_at": "2026-12-02T05:49:41+00:00"
+  }
+}

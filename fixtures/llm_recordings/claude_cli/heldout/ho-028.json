@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Andrea Hollerbach\", \"company\": \"Ferienhof Sonnenhang\", \"email\": \"info@ferienhof-sonnenhang.example\", \"phone\": \"+4915155507385\", \"need\": \"solar_pv\", \"budget_eur\": 70000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1212,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 874
+    },
+    "latency_ms": 7328,
+    "prompt_sha256": "7edca60605c64d860da9cc584c9ae031b1b70dbc5a72e8847b083bf2758f53ee",
+    "recorded_at": "2026-12-02T05:51:43+00:00"
+  }
+}

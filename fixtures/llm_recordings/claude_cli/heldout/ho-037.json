@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Ethan Clarke\", \"company\": null, \"email\": \"ethan.clarke@example.org\", \"phone\": null, \"need\": \"heat_pump\", \"budget_eur\": 20000, \"timeline\": \"unknown\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1071,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 397
+    },
+    "latency_ms": 4582,
+    "prompt_sha256": "45bd1ae3f72582acb4583b6f0c5f86e6babccf8ceda6fb76939fd24b6cd861fe",
+    "recorded_at": "2026-12-02T05:52:58+00:00"
+  }
+}

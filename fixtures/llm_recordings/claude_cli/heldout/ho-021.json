@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Robert Klein\", \"company\": \"Klein Print & Copy GmbH\", \"email\": \"r.klein@klein-printshop.example\", \"phone\": \"+496955508790\", \"need\": \"solar_pv\", \"budget_eur\": 15000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1093,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 690
+    },
+    "latency_ms": 6830,
+    "prompt_sha256": "121166b735c608adbfe75869bcc087c4d291683e5682d192c82565c3f567b592",
+    "recorded_at": "2026-12-02T05:50:34+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your solar PV enquiry – next steps with Sonnenfeld Energietechnik\", \"body\": \"Dear Robert,\\n\\nthank you for your enquiry on behalf of Klein Print & Copy GmbH. We are glad to hear you are considering a solar PV system and that you are planning to move forward within the next one to three months.\\n\\nWe would be happy to help you plan an installation that fits your premises and your operational needs. To understand your situation better, we would like to arrange a short introductory call. Alternatively, we can schedule an on-site visit so that our team can look at the roof and the building conditions together with you.\\n\\nPlease let us know which option suits you best and a few times that work for your schedule. You can reply directly to this email or write to anfrage@sonnenfeld-energie.example.\\n\\nWe look forward to hearing from you.\\n\\nBest regards,\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1258,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 310
+    },
+    "latency_ms": 4336,
+    "prompt_sha256": "6314891857999ac76994b21a15c1db0e2e99cb4101c2c305c54baa18e414809f",
+    "recorded_at": "2026-12-02T05:50:39+00:00"
+  }
+}

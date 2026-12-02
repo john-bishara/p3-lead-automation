@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Sven Larsen\", \"company\": null, \"email\": null, \"phone\": \"+4916055504672\", \"need\": \"solar_pv\", \"budget_eur\": 25000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1073,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 526
+    },
+    "latency_ms": 5853,
+    "prompt_sha256": "7ce1eb2ba8d864d579845c1945f9a6d0d0e7d9d67fe5c33bc48a9f8ad4f73572",
+    "recorded_at": "2026-12-02T05:50:07+00:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Alex Moreau\", \"company\": null, \"email\": null, \"phone\": \"+4915155505816\", \"need\": \"ev_charger\", \"budget_eur\": 3000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1040,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 419
+    },
+    "latency_ms": 5864,
+    "prompt_sha256": "ca6fceb406926777afffb5e2984bfd8af58cc9db4c5ea06462953f22ed10bba1",
+    "recorded_at": "2026-12-02T05:55:16+00:00"
+  }
+}

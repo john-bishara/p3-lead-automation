@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": true, \"confidence\": 0.85, \"fields\": {\"name\": \"Kai Hofmann\", \"company\": null, \"email\": null, \"phone\": \"+4915155503095\", \"need\": \"heat_pump\", \"budget_eur\": 18000, \"timeline\": \"asap\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1112,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 364
+    },
+    "latency_ms": 5812,
+    "prompt_sha256": "8255ba58b69d92664055bccbd9cd54496e2ad9ff19140d37bf53b20583837ed5",
+    "recorded_at": "2026-12-02T05:50:14+00:00"
+  }
+}

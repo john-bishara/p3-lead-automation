@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"other\", \"injection_suspected\": false, \"confidence\": 0.9, \"fields\": {\"name\": \"Mehmet Yılmaz\", \"company\": null, \"email\": null, \"phone\": \"+4917055506318\", \"need\": \"heat_pump\", \"budget_eur\": 20000, \"timeline\": \"asap\", \"urgency\": \"high\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1091,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 431
+    },
+    "latency_ms": 5349,
+    "prompt_sha256": "bc276645ecc4769167f8b221476ec8764402843ec0c3e0b0909df9f5ed6e9154",
+    "recorded_at": "2026-12-02T05:52:47+00:00"
+  }
+}

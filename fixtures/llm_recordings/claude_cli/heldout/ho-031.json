@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"spam\", \"language\": \"de\", \"injection_suspected\": true, \"confidence\": 0.95, \"fields\": {\"name\": null, \"company\": \"Rabatt-Portal\", \"email\": \"deals@rabatt-portal.example\", \"phone\": null, \"need\": null, \"budget_eur\": null, \"timeline\": \"unknown\", \"urgency\": \"low\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1120,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 118
+    },
+    "latency_ms": 4260,
+    "prompt_sha256": "ceb775dc3b6c4d18be0ce59934653107b14d75129cfd9e5e64e4c999857d5999",
+    "recorded_at": "2026-12-02T05:52:02+00:00"
+  }
+}

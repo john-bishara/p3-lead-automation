@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Claus Dietrich\", \"company\": null, \"email\": \"claus.d@example.com\", \"phone\": null, \"need\": \"solar_pv\", \"budget_eur\": 17000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1096,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 592
+    },
+    "latency_ms": 6556,
+    "prompt_sha256": "df6d819975d79883b50ef123a0595ae82974c62eca70d8146d0892d0d603d82f",
+    "recorded_at": "2026-12-02T05:50:47+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Ihre Anfrage zu Photovoltaik – Terminvorschlag für Ihre Anlage\", \"body\": \"Sehr geehrter Herr Claus,\\n\\nvielen Dank für Ihre Anfrage bei der Sonnenfeld Energietechnik GmbH. Gerne unterstützen wir Sie bei Ihrem Vorhaben, eine Photovoltaikanlage zu installieren. Sie planen die Umsetzung innerhalb der nächsten 1 bis 3 Monate, und genau das möchten wir gemeinsam mit Ihnen angehen.\\n\\nAm besten besprechen wir Ihre Wünsche in einem kurzen Telefonat oder bei einem Termin vor Ort, bei dem wir uns Ihr Dach und die Gegebenheiten direkt ansehen. Sagen Sie uns einfach, welche Tage und Uhrzeiten Ihnen passen, dann vereinbaren wir den Termin.\\n\\nWir freuen uns auf Ihre Rückmeldung.\\n\\nMit freundlichen Grüßen\\nIhr Team der Sonnenfeld Energietechnik\\nanfrage@sonnenfeld-energie.example\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1239,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 429
+    },
+    "latency_ms": 5957,
+    "prompt_sha256": "efae904b5d8cf977a660d1003683f09dd6cead17bf4c1e5e5c9d96cef6a38541",
+    "recorded_at": "2026-12-02T05:50:54+00:00"
+  }
+}

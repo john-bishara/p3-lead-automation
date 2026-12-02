@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"other\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Katarzyna Nowak\", \"company\": null, \"email\": \"k.nowak@example.org\", \"phone\": \"+4915155503472\", \"need\": \"solar_pv\", \"budget_eur\": 40000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1180,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 557
+    },
+    "latency_ms": 5783,
+    "prompt_sha256": "fb0441a4b56baa6f8ae9bed2086d77b98b1faa3a7ac0b52442146cf1cbf5a674",
+    "recorded_at": "2026-12-02T05:54:22+00:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.92, \"fields\": {\"name\": \"Jürgen Seidel\", \"company\": null, \"email\": null, \"phone\": \"+4915155500633\", \"need\": \"battery_storage\", \"budget_eur\": 9000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1080,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 605
+    },
+    "latency_ms": 6603,
+    "prompt_sha256": "19bdb287919496e6c1cd797d11a74bfa72ec65b88998fb7426f752ea04c845cc",
+    "recorded_at": "2026-12-02T05:49:09+00:00"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.85, \"fields\": {\"name\": \"Gareth Price\", \"company\": null, \"email\": \"gareth.price@example.net\", \"phone\": \"+447700900318\", \"need\": \"battery_storage\", \"budget_eur\": 9500, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1076,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 520
+    },
+    "latency_ms": 5315,
+    "prompt_sha256": "2d6c4b452c7764855a0ee9be885cd5ec1fdd986676debfa7ab12df4c185974f4",
+    "recorded_at": "2026-12-02T05:48:09+00:00"
+  }
+}

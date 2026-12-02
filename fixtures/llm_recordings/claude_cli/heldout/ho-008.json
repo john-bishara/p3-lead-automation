@@ -1,0 +1,30 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"en\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Charlotte Evans\", \"company\": null, \"email\": \"charlotte.evans@example.com\", \"phone\": \"+4915155503927\", \"need\": \"solar_pv\", \"budget_eur\": 30000, \"timeline\": \"1_3_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1291,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 448
+    },
+    "latency_ms": 4815,
+    "prompt_sha256": "fff3c6bb52f45d0b4180320e441dc37ac6eb5352dfbe2bb6b155fdfc13a46cfc",
+    "recorded_at": "2026-12-02T05:48:56+00:00"
+  },
+  "draft": {
+    "raw": "{\"subject\": \"Your solar PV enquiry – let's plan your installation\", \"body\": \"Dear Charlotte,\\n\\nThank you for getting in touch with Sonnenfeld Energietechnik. We are glad to hear you are interested in a solar PV system and that you are looking to begin within the next one to three months.\\n\\nWe would be happy to help you plan your installation. The next step could be a short call to learn more about your property and your goals, followed, if you wish, by an on-site visit so that our team can assess the roof and discuss the best setup with you.\\n\\nPlease let us know a few times that suit you, and we will arrange it. You can also reach us at anfrage@sonnenfeld-energie.example.\\n\\nWarm regards,\\n\\nThe Sonnenfeld Energietechnik team\"}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1245,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 263
+    },
+    "latency_ms": 4561,
+    "prompt_sha256": "ed314e1724f336f2abbbb5922f7686d546a7ea9508d820d9258cc4c4c96a2c93",
+    "recorded_at": "2026-12-02T05:49:01+00:00"
+  }
+}

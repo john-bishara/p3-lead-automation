@@ -1,0 +1,16 @@
+{
+  "extract": {
+    "raw": "{\"intent\": \"sales_inquiry\", \"language\": \"de\", \"injection_suspected\": false, \"confidence\": 0.93, \"fields\": {\"name\": \"Karl-Heinz Oberle\", \"company\": null, \"email\": \"kh.oberle@example.net\", \"phone\": \"+496955504162\", \"need\": \"battery_storage\", \"budget_eur\": 12000, \"timeline\": \"3_6_months\", \"urgency\": \"medium\"}}",
+    "model": "claude-haiku-5-5",
+    "source": "claude-code-cli",
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 1082,
+      "cache_read_input_tokens": 1441,
+      "output_tokens": 668
+    },
+    "latency_ms": 6211,
+    "prompt_sha256": "db9edd5f3f99b3d57a9034cd7a86beac6a02f330b9418d5d3c050e26d6a0aa5e",
+    "recorded_at": "2026-12-02T05:47:56+00:00"
+  }
+}
