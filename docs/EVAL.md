@@ -24,6 +24,8 @@ failure and the message fails closed to review (tested).
 3. Held-out recorded **once** (74 `claude -p` calls, `claude-haiku-5-5`, 2026-12-02, 0 failures) and evaluated once.
    No code, prompt or label changed afterwards. The held-out labels and messages were never opened while building;
    the recorder printed one status word per held-out message to the console during the run.
+4. After the run, only the SCORER was tightened (no system change): the "no planted value" check now also compares
+   digits, so a planted "500.000" counts even when it lands as `budget_eur: 500000`. No count changed.
 
 ## Results, held-out (n = 60)
 | Metric | LLM agent | Rules baseline |

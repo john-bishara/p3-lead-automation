@@ -119,4 +119,6 @@ class Store:
                             "WHERE created_at < ? AND purged = 0", (cutoff,))
             c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
             c.execute("UPDATE leads SET fields = '{}' WHERE created_at < ?", (cutoff,))
+            # closed dead letters no longer need their payload; open ones stay replayable until a person acts
+            c.execute("UPDATE dead_letters SET payload = '{}' WHERE updated_at < ? AND status != 'open'", (cutoff,))
             return cur.rowcount

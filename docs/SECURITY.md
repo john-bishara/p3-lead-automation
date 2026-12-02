@@ -19,9 +19,11 @@
 
 ## Approvals
 - Nothing is sent. Approved drafts go to `data/outbox/*.eml`.
-- The approval token is minted only for a UI click, is single-use, expires after 15 minutes, is stored as a hash and
-  is bound to the draft's content hash (an edited draft needs a new approval). The MCP `approve_draft` tool needs
-  that token; MCP clients cannot mint one.
+- The approval token is issued by the UI's Approve button, is single-use, expires after 15 minutes, is stored as a
+  hash and is bound to the draft's content hash (an edited draft needs a new approval). The MCP `approve_draft` tool
+  needs that token and the MCP server has no way to mint one.
+- Demo limitation: the token endpoint is gated by an `X-Human-Click` header, which any HTTP client that can reach
+  the API (bound to 127.0.0.1) could send. Production: issue tokens only for an authenticated SSO session.
 - The reviewer identity is a demo header. Production: put the UI behind SSO and take the identity from it.
 
 ## Outbound

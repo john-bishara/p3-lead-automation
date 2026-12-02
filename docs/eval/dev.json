@@ -1,6 +1,6 @@
 {
   "split": "dev",
-  "generated_at": "2026-12-02T05:47:41+00:00",
+  "generated_at": "2026-12-02T06:02:09+00:00",
   "extract_prompt": "extract-v2",
   "draft_prompt": "draft-v1",
   "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",

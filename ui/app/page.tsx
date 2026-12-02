@@ -12,11 +12,12 @@ import {
   type LeadDetail,
   type Overview,
   type ReviewItem,
+  type Run,
 } from "@/lib/api";
 import { eur, ms, needLabel, share, sourceLabel, statusLabel, timelineLabel, usdCents } from "@/lib/format";
 import { Button, Empty, Pill, Tile, statusTone, tierTone } from "./desk/parts";
 
-type Tab = "leads" | "review" | "drafts" | "failures" | "audit";
+type Tab = "leads" | "runs" | "review" | "drafts" | "failures" | "audit";
 
 type Data = {
   overview: Overview | null;
@@ -26,9 +27,10 @@ type Data = {
   deadLetters: DeadLetter[];
   alerts: Alert[];
   audit: AuditEvent[];
+  runs: Run[];
 };
 
-const EMPTY: Data = { overview: null, leads: [], review: [], drafts: [], deadLetters: [], alerts: [], audit: [] };
+const EMPTY: Data = { overview: null, leads: [], review: [], drafts: [], deadLetters: [], alerts: [], audit: [], runs: [] };
 
 export default function Page() {
   const [data, setData] = useState<Data>(EMPTY);
@@ -40,10 +42,10 @@ export default function Page() {
 
   const refresh = useCallback(async () => {
     try {
-      const [overview, leads, review, drafts, deadLetters, alerts, audit] = await Promise.all([
-        api.overview(), api.leads(), api.review(), api.drafts(), api.deadLetters(), api.alerts(), api.audit(),
+      const [overview, leads, review, drafts, deadLetters, alerts, audit, runs] = await Promise.all([
+        api.overview(), api.leads(), api.review(), api.drafts(), api.deadLetters(), api.alerts(), api.audit(), api.runs(),
       ]);
-      setData({ overview, leads, review, drafts, deadLetters, alerts, audit });
+      setData({ overview, leads, review, drafts, deadLetters, alerts, audit, runs });
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "API unreachable");
@@ -83,6 +85,7 @@ export default function Page() {
       count: data.deadLetters.filter((d) => d.status === "open").length,
       tone: data.deadLetters.some((d) => d.status === "open") ? "alert" : undefined,
     },
+    { key: "runs", label: "Runs", count: data.runs.length },
     { key: "audit", label: "Audit log" },
   ];
 
@@ -171,6 +174,7 @@ export default function Page() {
         {tab === "review" ? <ReviewQueue items={data.review} busy={busy} act={act} /> : null}
         {tab === "drafts" ? <Drafts drafts={data.drafts} busy={busy} act={act} /> : null}
         {tab === "failures" ? <Failures deadLetters={data.deadLetters} alerts={data.alerts} busy={busy} act={act} /> : null}
+        {tab === "runs" ? <Runs runs={data.runs} /> : null}
         {tab === "audit" ? <Audit events={data.audit} /> : null}
       </div>
 
@@ -362,6 +366,44 @@ function Failures({ deadLetters, alerts, busy, act }: { deadLetters: DeadLetter[
           <Empty>No alerts.</Empty>
         )}
       </section>
+    </div>
+  );
+}
+
+function Runs({ runs }: { runs: Run[] }) {
+  if (!runs.length) return <Empty>No pipeline runs yet.</Empty>;
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-2 text-xs text-muted">
+        One run per message. Latency = pipeline time plus the model time measured when the answer was recorded. Cost is an
+        estimate (tokens × list price).
+      </p>
+      <table className="w-full min-w-[760px] text-left text-sm">
+        <thead className="text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th className="py-2 pr-3">Message</th>
+            <th className="py-2 pr-3">Outcome</th>
+            <th className="py-2 pr-3">Extraction</th>
+            <th className="py-2 pr-3">Latency</th>
+            <th className="py-2 pr-3">Stages</th>
+            <th className="py-2 pr-3">Est. cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.id} className="border-t border-line align-top">
+              <td className="py-2 pr-3 font-mono text-xs">{r.message_id}</td>
+              <td className="py-2 pr-3"><Pill tone={statusTone(r.outcome)}>{statusLabel(r.outcome)}</Pill></td>
+              <td className="py-2 pr-3">{sourceLabel(r.extraction_source)}</td>
+              <td className="tabular py-2 pr-3">{ms(r.latency_ms)}</td>
+              <td className="py-2 pr-3 text-xs text-muted">
+                {Object.entries(r.stages).map(([k, v]) => `${k} ${ms(v)}`).join(" · ")}
+              </td>
+              <td className="tabular py-2 pr-3">{usdCents(r.est_cost_usd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

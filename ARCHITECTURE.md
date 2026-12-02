@@ -101,7 +101,9 @@ provider client behind the same `LLMClient.complete()` interface.
 `uv run --project api python -m lead_agent.mcp_server` (stdio). Read-only tools: `list_leads`, `get_lead`,
 `list_review_queue`, `list_dead_letters`, `list_drafts`, `get_metrics`, with emails and phones masked. One write
 tool, `approve_draft(draft_id, approval_token)`: the token is single-use, 15 minutes, bound to the draft's content,
-and is only issued by a click in the UI. An MCP client cannot obtain one by itself, so it cannot approve on its own.
+and is issued by the UI's Approve button. The MCP server has no tool that mints tokens, so an MCP client cannot
+approve on its own. In this demo the issuing endpoint is gated only by a click header that any HTTP client on
+localhost could send; production binds token issuing to the reviewer's SSO session.
 
 ## n8n
 `integrations/n8n/lead_automation.workflow.json`: form webhook -> API; mailbox poll every 5 minutes; route by

@@ -30,9 +30,12 @@ Engineering notes for a German / EU deployment. Not legal advice; the client's d
   storing contact details in the log.
 
 ## Retention and deletion
-- `Store.purge_older_than(days)` blanks raw payloads, message texts, extracted fields and draft bodies older than the
-  retention period (default 90 days, `LEAD_AGENT_RETENTION_DAYS`); the pseudonymised audit trail and run metrics
-  stay. Schedule it daily (cron or an n8n Schedule node). Leads that became CRM contacts follow the CRM's own retention.
+- `python -m lead_agent.retention` blanks raw payloads, message texts, extracted fields, draft bodies and closed
+  dead-letter payloads older than the retention period (default 90 days, `LEAD_AGENT_RETENTION_DAYS`) and deletes
+  old outbox files; the pseudonymised audit trail and run metrics stay. Schedule it daily (cron or an n8n Schedule
+  node).
+- Not covered by the job: open dead letters (kept until a person replays or closes them), and records already in
+  the CRM, the lead sheet and the local contacts mirror, which follow the CRM's own retention settings.
 - Erasure requests (Art. 17): delete the CRM contact, then purge the person's messages; the audit trail holds only
   the pseudonym.
 - The Docker demo keeps everything in memory (tmpfs); nothing survives `docker compose down`.

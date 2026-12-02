@@ -147,3 +147,25 @@ def test_retention_purge_blanks_old_personal_data(client: Any, rt: Runtime) -> N
     msg = rt.store.one("SELECT raw, text, purged FROM messages")
     assert msg["raw"] == "" and msg["text"] == "" and msg["purged"] == 1
     assert rt.store.one("SELECT fields FROM leads")["fields"] == "{}"
+
+
+def test_retention_job_removes_old_outbox_files(tmp_path: Any) -> None:
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from lead_agent.retention import purge_outbox
+
+    box = tmp_path / "outbox"
+    box.mkdir()
+    old, new = box / "old.eml", box / "new.eml"
+    old.write_text("x", encoding="utf-8")
+    new.write_text("y", encoding="utf-8")
+    past = time.time() - 100 * 86400
+    os.utime(old, (past, past))
+    assert purge_outbox(box, 90) == 1 and new.exists() and not old.exists()
+    env = {**os.environ, "LEAD_AGENT_DATA_DIR": str(tmp_path / "d")}
+    out = subprocess.run([sys.executable, "-m", "lead_agent.retention"], env=env, capture_output=True, text=True,
+                         check=True).stdout
+    assert out.startswith("purged 0 message(s)")
