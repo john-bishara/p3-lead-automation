@@ -1,0 +1,122 @@
+"""SQLite store (stdlib sqlite3): messages, runs, leads, contacts, review queue, drafts + approval tokens,
+dead letters, alerts, idempotency ledger, audit log. One connection guarded by a lock (single-process demo)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL, external_id TEXT NOT NULL, idem_key TEXT NOT NULL UNIQUE,
+  received_at TEXT, created_at TEXT NOT NULL, raw TEXT, text TEXT, meta TEXT, status TEXT NOT NULL,
+  purged INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY, message_id TEXT NOT NULL, mode TEXT NOT NULL, started_at TEXT NOT NULL,
+  latency_ms INTEGER, stages TEXT, usage TEXT, est_cost_usd REAL NOT NULL DEFAULT 0, outcome TEXT,
+  extraction_source TEXT);
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY, message_id TEXT NOT NULL, run_id TEXT NOT NULL, contact_match TEXT, match_method TEXT,
+  fields TEXT NOT NULL, intent TEXT, language TEXT, tier TEXT, reasons TEXT, confidence REAL,
+  issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contacts (
+  id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
+  origin_message_id TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_queue (
+  id TEXT PRIMARY KEY, message_id TEXT NOT NULL, lead_id TEXT, reasons TEXT NOT NULL, status TEXT NOT NULL,
+  resolution TEXT, resolved_by TEXT, created_at TEXT NOT NULL, resolved_at TEXT);
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, language TEXT, subject TEXT, body TEXT NOT NULL, source TEXT,
+  content_hash TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT);
+CREATE TABLE IF NOT EXISTS approval_tokens (
+  token_hash TEXT PRIMARY KEY, draft_id TEXT NOT NULL, content_hash TEXT NOT NULL, expires_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS dead_letters (
+  id TEXT PRIMARY KEY, lead_id TEXT, message_id TEXT, target TEXT NOT NULL, error TEXT NOT NULL,
+  attempts INTEGER NOT NULL, payload TEXT NOT NULL, idem_key TEXT NOT NULL, status TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts (
+  id TEXT PRIMARY KEY, level TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL,
+  delivered TEXT);
+CREATE TABLE IF NOT EXISTS idempotency (
+  key TEXT PRIMARY KEY, target TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, run_id TEXT, event TEXT NOT NULL, actor TEXT NOT NULL,
+  details TEXT NOT NULL);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:12]}"
+
+
+class Store:
+    def __init__(self, db_path: Path | str) -> None:
+        if str(db_path) != ":memory:":
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._lock = threading.RLock()
+        with self._lock:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            try:
+                yield self._conn
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def query(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
+
+    def one(self, sql: str, args: tuple[Any, ...] = ()) -> dict[str, Any] | None:
+        rows = self.query(sql, args)
+        return rows[0] if rows else None
+
+    def insert(self, table: str, row: dict[str, Any]) -> None:
+        cols = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        values = tuple(json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in row.values())
+        with self.tx() as c:
+            c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", values)  # noqa: S608 - fixed table names
+
+    def update(self, table: str, key: str, key_value: Any, **values: Any) -> None:
+        sets = ", ".join(f"{k} = ?" for k in values)
+        args = tuple(json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in values.values())
+        with self.tx() as c:
+            c.execute(f"UPDATE {table} SET {sets} WHERE {key} = ?", (*args, key_value))  # noqa: S608
+
+    # ------------------------------------------------------------------------------------------- audit
+    def audit(self, event: str, details: dict[str, Any], run_id: str | None = None, actor: str = "system") -> None:
+        self.insert("audit", {"ts": now_iso(), "run_id": run_id, "event": event, "actor": actor, "details": details})
+
+    # -------------------------------------------------------------------------------------- retention
+    def purge_older_than(self, days: int, now: datetime | None = None) -> int:
+        """GDPR retention: blank raw payloads and texts of messages older than `days` (the pseudonymised audit
+        trail and aggregate run metrics stay). Returns the number of messages purged."""
+        cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat(timespec="seconds")
+        with self.tx() as c:
+            cur = c.execute("UPDATE messages SET raw = '', text = '', meta = '{}', purged = 1 "
+                            "WHERE created_at < ? AND purged = 0", (cutoff,))
+            c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
+            c.execute("UPDATE leads SET fields = '{}' WHERE created_at < ?", (cutoff,))
+            return cur.rowcount
