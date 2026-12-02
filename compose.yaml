@@ -1,0 +1,42 @@
+# Offline demo: `docker compose up --build`, then open http://localhost:3004
+# Ports are published on 127.0.0.1 only. Fixtures and config are mounted read-only. Demo state lives in memory
+# (tmpfs): every fresh `up` starts clean.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    ports:
+      - "127.0.0.1:8004:8004"
+    environment:
+      # offline replays recorded model answers (no API key, no network). claude-cli is host-only.
+      LEAD_AGENT_MODE: offline
+      LEAD_AGENT_ALERT_WEBHOOK_URL: ${LEAD_AGENT_ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ./fixtures:/app/fixtures:ro
+      - ./config:/app/config:ro
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8004/api/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  ui:
+    build:
+      context: ./ui
+    ports:
+      - "127.0.0.1:3004:3004"
+    environment:
+      API_URL: http://api:8004
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3004/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
