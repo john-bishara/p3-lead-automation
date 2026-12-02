@@ -21,7 +21,7 @@ def wait(url: str, seconds: int = 90) -> bool:
     end = time.time() + seconds
     while time.time() < end:
         try:
-            with urllib.request.urlopen(url, timeout=2) as r:  # noqa: S310 - fixed localhost URL
+            with urllib.request.urlopen(url, timeout=2) as r:
                 if r.status == 200:
                     return True
         except OSError:
@@ -31,10 +31,10 @@ def wait(url: str, seconds: int = 90) -> bool:
 
 def main() -> int:
     env = {**os.environ, "LEAD_AGENT_DATA_DIR": str(ROOT / "data")}
-    api = subprocess.Popen([sys.executable, "-m", "uvicorn", "lead_agent.app:create_app", "--factory",  # noqa: S603
+    api = subprocess.Popen([sys.executable, "-m", "uvicorn", "lead_agent.app:create_app", "--factory",
                             "--host", "127.0.0.1", "--port", "8004"], cwd=ROOT, env=env)
     npm = shutil.which("npm") or "npm"
-    ui = subprocess.Popen([npm, "--prefix", str(ROOT / "ui"), "run", "dev"], cwd=ROOT,  # noqa: S603
+    ui = subprocess.Popen([npm, "--prefix", str(ROOT / "ui"), "run", "dev"], cwd=ROOT,
                           env={**env, "API_URL": "http://127.0.0.1:8004"})
     try:
         ok = wait("http://127.0.0.1:8004/api/health") and wait("http://127.0.0.1:3004/api/health")
