@@ -297,7 +297,7 @@ function Drafts({ drafts, busy, act }: { drafts: Draft[]; busy: boolean; act: Ac
           <div className="flex flex-wrap items-center gap-2">
             <strong>{d.subject}</strong>
             <Pill tone={d.status === "approved" ? "ok" : d.status === "rejected" ? "alert" : "warm"}>{d.status.replaceAll("_", " ")}</Pill>
-            <span className="text-xs text-muted">to {d.fields.name ?? "lead"} · {d.language} · {sourceLabel(d.source) === d.source ? d.source : sourceLabel(d.source)} · AI-generated draft</span>
+            <span className="text-xs text-muted">to {d.fields.name ?? "lead"} · {d.language} · {d.source.startsWith("model") ? "AI-generated (KI-generiert)" : `template: ${d.source}`}</span>
           </div>
           <pre className="mt-2 whitespace-pre-wrap rounded border border-line bg-panel p-2 text-sm">{d.body}</pre>
           {d.status === "pending_approval" ? (
