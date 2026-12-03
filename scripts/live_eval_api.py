@@ -4,7 +4,7 @@ This spends real money (expected about $0.03-0.05 for the 60 held-out messages w
 below stops it long before anything larger). It needs John's explicit yes and an API key, so it refuses to run
 unless both flags are given:
 
-    uv run --project api --with anthropic --with python-dotenv python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
+    uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
 
 The key comes from ANTHROPIC_API_KEY in the environment; if it is not set there, the script takes that one variable
 (and nothing else) from the git-ignored .env in the repo root. The key is never printed or written anywhere. Output: docs/eval/heldout-live-api.json, aggregates only (no per-item answers), with the
@@ -33,14 +33,17 @@ def parse(argv: list[str]) -> argparse.Namespace:
 
 
 def load_key_from_dotenv(env_file: Path = ROOT / ".env") -> bool:
-    """Sets ANTHROPIC_API_KEY from .env only if the environment does not already have it. Returns True if found."""
+    """Sets ANTHROPIC_API_KEY from .env only if the environment does not already have it. Returns True if found.
+    A plain KEY=VALUE reader (no python-dotenv dependency); every other line of .env is ignored."""
     if os.environ.get("ANTHROPIC_API_KEY"):
         return True
     if not env_file.exists():
         return False
-    from dotenv import dotenv_values  # optional: `--with python-dotenv`
-
-    key = (dotenv_values(env_file).get("ANTHROPIC_API_KEY") or "").strip()
+    key = ""
+    for line in env_file.read_text(encoding="utf-8").splitlines():  # only this one variable is taken
+        name, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and name.strip() == "ANTHROPIC_API_KEY":
+            key = value.strip().strip('"').strip("'")
     if key:
         os.environ["ANTHROPIC_API_KEY"] = key
     return bool(key)

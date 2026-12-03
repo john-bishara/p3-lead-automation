@@ -187,3 +187,48 @@ def test_error_handler_extracts_lead_and_replayable_input(tmp_path: Path) -> Non
     # execution could not be fetched: still a useful alert
     out = run_code(ERRORS, "Find lead and input", {}, {"Error Trigger": trigger}, tmp=tmp_path)
     assert out["lead_id"] is None and out["payload"] is None and out["execution_id"] == "7"
+
+
+
+# ------------------------------------------------------------------------- every expression must parse in JS
+COMPILE_JS = r"""
+const exprs = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+const bad = [];
+for (const [where, expr] of exprs) {
+  try { new Function('$', '$json', '$execution', '$now', '$itemIndex', 'return (' + expr + ');'); }
+  catch (e) { bad.push(where + ': ' + e.message + ' :: ' + expr.slice(0, 120)); }
+}
+process.stdout.write(JSON.stringify(bad));
+"""
+
+
+def expressions(wf: dict[str, Any]) -> list[tuple[str, str]]:
+    """Every {{ ... }} inside every n8n expression string (a parameter value starting with '=')."""
+    found: list[tuple[str, str]] = []
+
+    def walk(value: Any, where: str) -> None:
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, f"{where}.{k}")
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                walk(v, f"{where}[{i}]")
+        elif isinstance(value, str) and value.startswith("="):
+            for part in value.split("{{")[1:]:
+                found.append((where, part.split("}}")[0].strip()))
+
+    for n in wf["nodes"]:
+        walk(n.get("parameters", {}), n["name"])
+    return found
+
+
+@pytestmark_node
+def test_every_expression_in_both_workflows_compiles_as_javascript(tmp_path: Path) -> None:
+    exprs = expressions(MAIN) + expressions(ERRORS)
+    assert len(exprs) > 30
+    src, data = tmp_path / "compile.cjs", tmp_path / "exprs.json"
+    src.write_text(COMPILE_JS, encoding="utf-8")
+    data.write_text(json.dumps(exprs), encoding="utf-8")
+    out = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, check=True)
+    assert json.loads(out.stdout) == []

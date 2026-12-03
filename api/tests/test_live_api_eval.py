@@ -112,9 +112,6 @@ def test_live_client_also_answers_the_reply_draft_calls(tmp_path: Path) -> None:
 
 def test_key_comes_from_the_environment_first_then_only_that_variable_from_dotenv(tmp_path: Path, monkeypatch: Any
                                                                                    ) -> None:
-    import pytest
-
-    pytest.importorskip("dotenv")
     mod = _script()
     env_file = tmp_path / ".env"
     env_file.write_text("ANTHROPIC_API_KEY" + "=from-file\nOTHER_SECRET=nope\n", encoding="utf-8")

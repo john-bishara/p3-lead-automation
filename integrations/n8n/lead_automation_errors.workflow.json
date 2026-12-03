@@ -117,7 +117,7 @@
           "value": "#lead-alerts"
         },
         "messageType": "text",
-        "text": "=:rotating_light: *n8n lead workflow failed* at node *{{ $('Find lead and input').item.json.node }}*\nError: {{ String($('Find lead and input').item.json.error ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nLead: {{ $('Find lead and input').item.json.lead_id || 'not scored yet' }} · dead letter {{ $json.id || 'NOT written (API unreachable)' }} (replay it from the review UI)\nExecution: {{ $('Find lead and input').item.json.execution_url }}",
+        "text": "=:rotating_light: *n8n lead workflow failed* at node *{{ $('Find lead and input').item.json.node }}*\nError: {{ String(($('Find lead and input').item.json.error) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nLead: {{ $('Find lead and input').item.json.lead_id || 'not scored yet' }} · dead letter {{ $json.id || 'NOT written (API unreachable)' }} (replay it from the review UI)\nExecution: {{ $('Find lead and input').item.json.execution_url }}",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,

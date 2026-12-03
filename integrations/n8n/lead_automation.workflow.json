@@ -465,7 +465,7 @@
           "value": "#lead-alerts"
         },
         "messageType": "text",
-        "text": "=:fire: *Hot lead* {{ String($('Score lead (API)').item.json.fields.name || 'unknown name' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} - {{ String($('Score lead (API)').item.json.fields.need || '?' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}, budget EUR {{ $('Score lead (API)').item.json.fields.budget_eur ?? '?' }}, timeline {{ String($('Score lead (API)').item.json.fields.timeline ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nWhy hot: {{ String(($('Score lead (API)').item.json.tier_reasons || []).join('; ') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n*Draft reply* ({{ String($('Score lead (API)').item.json.draft.source ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}):\n> *{{ String($('Score lead (API)').item.json.draft.subject ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}*\n> {{ String($('Score lead (API)').item.json.draft.body ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '\n> ') }}\n\nApprove this reply (link valid 24 h, works once): {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent($('Request approval token (API)').item.json.token) }}\nIgnore it to keep the reply as a draft.",
+        "text": "=:fire: *Hot lead* {{ String(($('Score lead (API)').item.json.fields.name || 'unknown name') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} - {{ String(($('Score lead (API)').item.json.fields.need || '?') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}, budget EUR {{ $('Score lead (API)').item.json.fields.budget_eur ?? '?' }}, timeline {{ String(($('Score lead (API)').item.json.fields.timeline) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nWhy hot: {{ String((($('Score lead (API)').item.json.tier_reasons || []).join('; ')) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n*Draft reply* ({{ String(($('Score lead (API)').item.json.draft.source) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}):\n> *{{ String(($('Score lead (API)').item.json.draft.subject) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}*\n> {{ String(($('Score lead (API)').item.json.draft.body) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '\\n> ') }}\n\nApprove this reply (link valid 24 h, works once): {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent($('Request approval token (API)').item.json.token) }}\nIgnore it to keep the reply as a draft.",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,
@@ -590,7 +590,7 @@
           "value": "#lead-alerts"
         },
         "messageType": "text",
-        "text": "=:white_check_mark: Reply to {{ String($('Score lead (API)').item.json.fields.name || 'the lead' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} approved; written to the outbox as {{ $json.outbox_file }} (lead {{ $('Score lead (API)').item.json.lead_id }}).",
+        "text": "=:white_check_mark: Reply to {{ String(($('Score lead (API)').item.json.fields.name || 'the lead') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} approved; written to the outbox as {{ $json.outbox_file }} (lead {{ $('Score lead (API)').item.json.lead_id }}).",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,
@@ -666,7 +666,7 @@
           "value": "#lead-alerts"
         },
         "messageType": "text",
-        "text": "=:mag: *Lead needs review* ({{ String($json.fields.name || 'unknown' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}): {{ String(($json.review_reasons || []).join('; ') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nOpen the review queue: http://localhost:3004 (lead {{ $json.lead_id }})",
+        "text": "=:mag: *Lead needs review* ({{ String(($json.fields.name || 'unknown') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}): {{ String((($json.review_reasons || []).join('; ')) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nOpen the review queue: http://localhost:3004 (lead {{ $json.lead_id }})",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,
