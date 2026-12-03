@@ -389,7 +389,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         rows = rt.store.query("SELECT l.*, m.channel, m.received_at FROM leads l "
                               "JOIN messages m ON m.id = l.message_id "
                               "ORDER BY l.rowid DESC LIMIT ?", (min(limit, 500),))
-        return _rows(rows, "fields", "reasons", "issues")
+        return _rows(rows, "fields", "reasons", "issues", "fit_reasons")
 
     @app.get("/api/leads/{lead_id}")
     def lead(lead_id: str) -> dict[str, Any]:
@@ -401,7 +401,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         run = rt.store.one("SELECT * FROM runs WHERE id = ?", (row["run_id"],))
         drafts = rt.store.query("SELECT * FROM drafts WHERE lead_id = ?", (lead_id,))
         audit = rt.store.query("SELECT * FROM audit WHERE run_id = ? ORDER BY seq", (row["run_id"],))
-        return {"lead": _rows([row], "fields", "reasons", "issues")[0],
+        return {"lead": _rows([row], "fields", "reasons", "issues", "fit_reasons")[0],
                 "message": _rows([msg], "meta")[0] if msg else None,
                 "run": _rows([run], "stages", "usage")[0] if run else None, "drafts": drafts,
                 "audit": _rows(audit, "details")}
@@ -529,7 +529,10 @@ def _lead_view(rt: Runtime, lead: dict[str, Any]) -> dict[str, Any]:
     return {"lead_id": lead["id"], "route": route, "tier": lead["tier"], "intent": lead["intent"],
             "language": lead["language"], "tier_reasons": json.loads(lead["reasons"] or "[]"),
             "review_reasons": json.loads(review["reasons"]) if review else [],
-            "fields": json.loads(lead["fields"] or "{}"), "draft": draft}
+            "fields": json.loads(lead["fields"] or "{}"), "draft": draft,
+            "fit": {"score": lead.get("fit_score"), "band": lead.get("fit_band"),
+                    "reasons": json.loads(lead.get("fit_reasons") or "[]")},
+            "owner": lead.get("owner"), "territory": lead.get("territory")}
 
 
 def _replay_n8n(rt: Runtime, dl_id: str, payload: dict[str, Any], who: str) -> dict[str, Any]:

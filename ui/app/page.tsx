@@ -216,6 +216,7 @@ function LeadsTable({ leads, onOpen }: { leads: Lead[]; onOpen: (id: string) => 
             <th className="py-2 pr-3">Budget</th>
             <th className="py-2 pr-3">Timeline</th>
             <th className="py-2 pr-3">Tier</th>
+            <th className="py-2 pr-3">Fit · owner</th>
             <th className="py-2 pr-3">CRM</th>
           </tr>
         </thead>
@@ -233,6 +234,10 @@ function LeadsTable({ leads, onOpen }: { leads: Lead[]; onOpen: (id: string) => 
               <td className="tabular py-2 pr-3">{eur(l.fields.budget_eur)}</td>
               <td className="py-2 pr-3">{timelineLabel(l.fields.timeline)}</td>
               <td className="py-2 pr-3">{l.tier ? <Pill tone={tierTone(l.tier)}>{l.tier}</Pill> : <span className="text-muted">{l.intent}</span>}</td>
+              <td className="py-2 pr-3">
+                {l.fit_band ? <div>fit {l.fit_band} ({l.fit_score})</div> : <span className="text-muted">—</span>}
+                {l.owner ? <div className="text-xs text-muted">{l.owner}</div> : null}
+              </td>
               <td className="py-2 pr-3">
                 <Pill tone={statusTone(l.crm_status)}>{statusLabel(l.crm_status)}</Pill>
                 {l.contact_match ? <div className="mt-1 text-xs text-muted">matches {l.contact_match} ({l.match_method})</div> : null}
@@ -468,6 +473,12 @@ function LeadDrawer({ detail, onClose }: { detail: LeadDetail; onClose: () => vo
           {run ? <Pill>{sourceLabel(run.extraction_source)}</Pill> : null}
         </div>
         {lead.reasons?.length ? <p className="mt-2 text-sm">Why: {lead.reasons.join("; ")}</p> : null}
+        {lead.fit_band ? (
+          <p className="mt-1 text-sm">
+            Fit {lead.fit_band} ({lead.fit_score}/100, does not change the tier): {(lead.fit_reasons ?? []).join("; ")}
+            {lead.owner ? <> · Owner: {lead.owner} ({lead.territory})</> : null}
+          </p>
+        ) : null}
         {lead.issues?.length ? (
           <p className="mt-1 text-sm text-alert">Validation: {lead.issues.join("; ")}</p>
         ) : null}

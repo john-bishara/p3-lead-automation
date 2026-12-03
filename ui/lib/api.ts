@@ -40,6 +40,11 @@ export type Lead = {
   confidence: number;
   issues: string[];
   crm_status: string;
+  fit_score: number | null;
+  fit_band: "high" | "medium" | "low" | null;
+  fit_reasons: string[] | null;
+  owner: string | null;
+  territory: string | null;
   contact_match: string | null;
   match_method: string | null;
 };

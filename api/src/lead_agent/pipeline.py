@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .b2b import MockEnrichment, fit_score, route_owner
 from .config import Settings
 from .crm import CrmRecord, CrmWriter
 from .dedupe import find_match, match_keys
@@ -68,6 +69,8 @@ class Pipeline:
         self.llm = llm
         self.system = system
         self.rules = settings.scoring()
+        self.client = settings.client_config()
+        self.enrichment = MockEnrichment(self.client.enrichment_file)
         self.pseudo = Pseudonymizer(settings.pseudonym_salt)
 
     # ----------------------------------------------------------------------------------------- helpers
@@ -364,13 +367,21 @@ class Pipeline:
 
         lead_id = new_id("lead")
         status = "junk" if is_spam and not reasons else ("review" if reasons else "crm_pending")
+        b2b: dict[str, Any] = {}
+        if tier is not None:  # a sales inquiry: fit score and an owner (shown and sent to the CRM; no routing)
+            postcode = (msg.form_fields or {}).get("postcode") or None
+            fit = fit_score(ex.fields, postcode, self.client, self.enrichment)
+            territory, owner = route_owner(self.store, self.client, fit.country, postcode)
+            b2b = {"fit_score": fit.score, "fit_band": fit.band, "fit_reasons": fit.reasons, "territory": territory,
+                   "owner": owner}
+        t = lap("fit_and_owner", t)
         self.store.insert("leads", {
             "id": lead_id, "message_id": message_id, "run_id": run_id,
             "contact_match": match.target if match else None, "match_method": match.method if match else None,
             "fields": ex.fields.model_dump(), "intent": ex.intent, "language": ex.language, "tier": tier,
             "reasons": tier_reasons, "confidence": ex.confidence, "issues": issues,
             "crm_status": {"junk": "not_written (spam)", "review": "waiting_for_review"}.get(status, "pending"),
-            "created_at": now_iso(), **match_keys(ex.fields.model_dump())})
+            "created_at": now_iso(), **match_keys(ex.fields.model_dump()), **b2b})
         result = RunResult(message_id=message_id, status=status, run_id=run_id, lead_id=lead_id, tier=tier,
                            review_reasons=reasons, extraction=ex, match_target=match.target if match else None,
                            rules_tier=rules_tier)
@@ -415,10 +426,12 @@ class Pipeline:
 
     def _write_crm(self, lead_id: str, f: LeadFields, tier: str, tier_reasons: list[str], channel: str,
                    received_at: str, existing: str | None, run_id: str | None, message_id: str) -> str:
+        b2b = self.store.one("SELECT fit_score, fit_band, owner FROM leads WHERE id = ?", (lead_id,)) or {}
         record = CrmRecord(lead_id=lead_id, name=f.name, company=f.company, email=f.email, phone=f.phone,
                            need=f.need, budget_eur=f.budget_eur, timeline=f.timeline, urgency=f.urgency, tier=tier,
                            tier_reasons="; ".join(tier_reasons), channel=channel, received_at=received_at,
-                           existing_contact_id=existing if existing and existing.startswith("C-") else None)
+                           existing_contact_id=existing if existing and existing.startswith("C-") else None,
+                           fit_score=b2b.get("fit_score"), fit_band=b2b.get("fit_band"), owner=b2b.get("owner"))
         results = self.writer.write(record, run_id, message_id)
         ok = all(r.ok for r in results)
         self.store.update("leads", "id", lead_id, crm_status="written" if ok else "dead_lettered")

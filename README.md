@@ -81,13 +81,46 @@ uv run --project api python scripts/validate_n8n.py
 cd ui; npm test; cd ..
 ```
 
+## What this adds over HubSpot scoring and the free n8n template #19767
+Two common alternatives, and what this project adds to each:
+- **HubSpot's own lead scoring** (Marketing or Sales Hub Professional and up) scores fit and engagement from contact
+  properties and events. Its documentation does not mention reading the free text of an inbound message.
+  - This project reads the message itself (form, email, WhatsApp; German and English) and turns it into validated
+    fields: need, budget, timeline and urgency.
+  - It writes them, the tier, a fit score and a suggested owner as custom contact properties (`lead_tier`,
+    `lead_fit_score`, `lead_fit_band`, `lead_owner_name`, ...), so HubSpot's own scoring rules and workflows can use
+    them.
+- **The free n8n template "Score and route inbound leads with Claude, HubSpot, Slack, and Gmail"
+  ([#19767](https://n8n.io/workflows/19767))** has Claude score a web-form lead 0-100 from the form and the company
+  website, maps the score to hot, warm or cold, alerts Slack, upserts HubSpot and sends a Gmail acknowledgement.
+  Its page does not mention de-duplication, retries, dead letters or an evaluation. This project adds:
+  - three channels instead of one web form;
+  - duplicate detection against the CRM and earlier messages;
+  - schema-validated extraction, with the tier decided by written rules and cross-checked against a rules baseline;
+  - prompt-injection handling;
+  - a human-approved reply (a signed, single-use approval link) instead of an automatic email;
+  - idempotent CRM writes, retries with backoff, dead letters with replay, a background worker with crash
+    take-over, and alerts;
+  - a fit score kept apart from the tier, owner assignment by territory with round-robin, and a speed-to-lead alert
+    when a hot lead waits more than 15 minutes;
+  - a labelled eval with a held-out split and a rules baseline (results above).
+
+What it does not have that they do:
+- HubSpot's scoring learns from your own conversions (AI scores need 50+ contacts with 25 converted). This
+  project's rules are written by hand.
+- The template reads the company website. Here the company size comes from a mocked enrichment file, with no live
+  lookup.
+
 ## Limitations
 - Synthetic data, one fictional business, 100 messages: the numbers check the mechanism, they are not a benchmark.
 - The n8n path ran once against real accounts with synthetic leads (no screenshots in the repo); the API's own live
   HubSpot / Sheets clients (without n8n) have not run against real accounts yet. Nothing has run with real customers.
 - The review UI has its own login (user name + password, signed 8-hour session in an httpOnly cookie; roles reviewer
-  and admin). There is no SSO, no password reset and no lock-out after failed logins; the offline demo has one public
-  demo account, which the API refuses when a live CRM is configured.
+  and admin). Failed logins lock the user name for a growing time. There is no SSO and no password reset; the offline
+  demo has one public demo account, which the API refuses when a live CRM is configured.
+- The fit score's company size comes from a mocked enrichment file (invented sizes for the fictional companies), and
+  the fit score has no labels, so its accuracy is not measured. The B2B client is a demo configuration on the same
+  extraction schema as the solar client.
 - Approved replies are written to a folder, not sent.
 
 ## More

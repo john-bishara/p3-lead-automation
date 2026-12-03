@@ -6,13 +6,15 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from .auth import User, demo_users, parse_users
-from .b2b import ClientConfig, load_client
 from .cost import MODEL as PRICED_MODEL
+
+if TYPE_CHECKING:
+    from .b2b import ClientConfig
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -108,6 +110,8 @@ class Settings:
         return load_scoring(self.scoring_file)
 
     def client_config(self) -> ClientConfig:
+        from .b2b import load_client  # imported here: b2b imports models, which import config
+
         if not re.fullmatch(r"[a-z0-9-]{1,40}", self.client):
             raise ValueError(f"LEAD_AGENT_CLIENT must be a client file name, got {self.client!r}")
         path = PROJECT_ROOT / "config" / "clients" / f"{self.client}.yaml"

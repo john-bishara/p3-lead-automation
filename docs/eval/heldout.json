@@ -1,6 +1,6 @@
 {
   "split": "heldout",
-  "generated_at": "2026-12-03T17:46:59+00:00",
+  "generated_at": "2026-12-03T18:50:27+00:00",
   "extract_prompt": "extract-v2",
   "draft_prompt": "draft-v1",
   "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",
@@ -66,6 +66,18 @@
         "flagged": 11,
         "tier_errors": 2,
         "tier_errors_flagged": 1
+      },
+      "fit_bands": {
+        "b2b-commercial": {
+          "high": 3,
+          "medium": 2,
+          "low": 43
+        },
+        "solar-residential": {
+          "high": 6,
+          "medium": 0,
+          "low": 42
+        }
       }
     },
     "rules": {
