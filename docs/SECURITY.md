@@ -30,8 +30,30 @@
   15 minutes from the UI, 24 hours for the n8n Slack link (capped at 24 hours).
 - The n8n approval link is n8n's own resume URL (n8n adds its signature) plus our token. Anyone who can read the
   Slack message can click it while it is valid, so the Slack channel is part of the trust boundary.
-- Demo limitation: the review UI has no login. Anyone who can open it (it listens on 127.0.0.1 only) can press
-  Approve, and the reviewer name is a demo header. Production: put the UI behind SSO and take the identity from it.
+- Login: every API route that shows personal data or changes something needs a signed-in person (an 8-hour session
+  token, HMAC-signed, in an httpOnly SameSite=Strict cookie that page scripts cannot read) or, for the few routes n8n
+  calls, the service key. A test calls every route without credentials and expects 401. Passwords are stored as
+  PBKDF2-SHA256 hashes (200,000 rounds) in `LEAD_AGENT_USERS`. The audit log and approved replies name the signed-in
+  user; a header the caller sets (the old `x-reviewer`) is ignored. Roles: reviewer, and admin (also demo load and
+  the outage switch). The n8n key cannot read leads (403).
+- Failed logins: after 5 wrong passwords for one user name that name is locked for 30 seconds, doubling with each
+  further failure up to 15 minutes (HTTP 429 with Retry-After; the password is not checked while locked, even the
+  right one). The count only resets after a correct password or a full day with no failure and no lock, so
+  guessing ends at about one guess per name per 15 minutes, whether the attacker guesses as soon as allowed or
+  waits out each lock (tests run 3 hours of both on a fake clock). Only one password
+  check per name runs at a time, and at most 4 in total.
+- Throttle limits: the state is in memory, per API process, so run one worker (N workers would allow N times the
+  guesses). It is keyed by user name: it does not slow one password tried across many names (no per-IP limit),
+  someone who knows a name can lock that person out for a while, and a flood of sign-ins can fill the 4 slots and
+  give real users a 429 for that moment. Failed and throttled logins are audited with a keyed pseudonym of the
+  typed name, never the name itself (a typed "name" is sometimes a password).
+- Setting `LEAD_AGENT_USERS` without your own approval secret, service key and pseudonym salt is refused at
+  start-up: with the public demo values anyone could sign a session, call as n8n, or reverse the pseudonyms.
+- Anonymous 401s are not audited (anyone can send them, so they would flood the trail); a known caller refused for
+  its role (403) is. The API serves no `/docs`, `/redoc` or `/openapi.json`. Sign-out is audited.
+- Login limits: no SSO and no password reset. Sessions are stateless, so signing out drops the cookie but a copied
+  token stays valid until it expires (8 hours). The offline demo account (`demo`) is public; the API refuses to
+  start with it when a live CRM backend is selected.
 - The default secret and key in the code are marked demo values; set your own in `.env` before using real data.
 
 ## Outbound

@@ -82,7 +82,7 @@ One line per node, then ten interview questions with short answers. Files: `inte
    the review route, which only posts to Slack. On the held-out set 10 of 11 injections were fully stopped.
 
 10. **What would you change for production?**
-    HTTPS and a public URL for n8n, a login in front of the review UI, a model provider with a data-processing
+    HTTPS and a public URL for n8n, SSO in front of the review UI, a model provider with a data-processing
     agreement, a persistent and backed-up database, and alerts on the error workflow itself. The list is in
     `docs/DEPLOY.md`.
 
@@ -142,6 +142,74 @@ An independent code review of the two changes above found gaps. They are fixed:
 - **A dead letter is claimed before it is replayed**, and the database allows one lead per message, so a double
   click cannot score a message twice.
 - **When n8n's own retry of "Score lead" works after a crash**, the pipeline dead letter from the crash is closed.
+
+### Login: who did what is no longer a claim
+**What was wrong.** Most of the API had no login: anyone who could reach it could read every lead or accept a
+review. The reviewer's name came from a header the caller set themselves, so the audit log could be faked.
+
+**What it does now.**
+- People sign in with a user name and password on the review UI. The API checks the password against a PBKDF2 hash
+  and returns a session token that is signed and expires after 8 hours. The UI keeps it in a cookie that the page's
+  own script cannot read, and its server passes it on to the API.
+- Every route that shows personal data or changes something needs that session. The public web form and the
+  WhatsApp webhook stay open, because leads must be able to reach them.
+- n8n is not a person. It keeps its service key and can only score leads, ask for approval tokens, approve after a
+  Slack click, and file dead letters. It cannot read the lead list.
+- The audit log and the approved reply name the signed-in user. A name in a header is ignored.
+- Two roles: reviewer, and admin. Only an admin can load demo data or switch on the simulated outage.
+
+**How it is tested.** `api/tests/test_auth.py` calls every route without credentials and expects 401. It also
+checks that a forged, expired or altered token is refused, that a removed user or a changed role ends the session,
+and that the audit actor is the signed-in user even if a header says otherwise. The UI tests check that the proxy
+passes on only the session cookie, never a browser header.
+
+**Limits.** No SSO and no password reset. Signing out drops the cookie, but a copied token stays valid until it
+expires. The demo account is public; the API refuses it when a live CRM is set up.
+
+### Hardening after the security review
+
+The security review of the login found two things that had to be fixed before merging, plus some smaller ones.
+
+- **Password guessing is slowed down.**
+  - Five wrong passwords for one name lock that name for 30 seconds. Each further miss doubles the lock, up to 15
+    minutes. The count only resets after a correct password or a full day with no failure and no lock.
+  - Guessing therefore ends at about one guess every 15 minutes. Waiting out each lock does not reset the count.
+  - While a name is locked the API answers 429 and does not even check the password.
+  - Only one check per name runs at a time, so parallel requests cannot sneak in extra guesses when a lock ends.
+  - A cap of 4 checks in total stops parallel guessing from tying up the server.
+
+  Trade-offs:
+  - Someone who knows a user name can lock that person out for a while.
+  - One password tried across many names is not slowed (there is no per-IP limit).
+  - The state lives in one process, so the API should run with one worker.
+
+  For a small team behind a proxy that is acceptable; a public service would add per-IP limits and shared state.
+- **No public secrets with real users.** Configuring your own users while keeping the demo secret, service key or
+  pseudonym salt is refused at start-up. With the public secret anyone could sign their own session; with the
+  public salt a mistyped name could be recovered from the audit trail.
+- **Smaller fixes.**
+  - The audit trail stores a pseudonym of a mistyped name, not the name.
+  - Anonymous 401s are no longer written to the audit trail, which a stranger could otherwise fill.
+  - Refusals for the wrong role (403) are now recorded.
+  - Sign-out is recorded and has the same origin checks as other POSTs.
+  - The cookie is marked Secure behind an HTTPS proxy.
+  - The API no longer publishes its route list (`/docs`).
+  - A malformed token can no longer cause a server error.
+
+**How it is tested.** `test_auth.py` covers:
+- the lock and its doubling, on a fake clock;
+- three hours of steady guessing, which reaches the 15-minute lock;
+- three hours of bursts that wait out each lock, which also get no more than 20 guesses checked;
+- failures forgiven after a quiet day;
+- one check per name at a time;
+- the 429 even with the right password;
+- no typed name in the audit trail;
+- no audit row for anonymous calls;
+- the sign-out row;
+- 404 on `/docs`;
+- a non-ASCII token.
+
+`test_live_clients.py` checks that the start-up refusal fires.
 
 ### The review gate that never fired
 **What was wrong.** A lead went to review when the model said it was less than 60% sure. The model never said that:

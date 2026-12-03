@@ -86,6 +86,10 @@ def record(out: Path) -> None:
         ctx = browser.new_context(viewport={"width": 1280, "height": 720}, record_video_dir=str(out.parent),
                                   record_video_size={"width": 1280, "height": 720})
         ctx.add_init_script(OVERLAY)
+        # sign in before the recording's first page (the login page itself is not part of the demo)
+        login = ctx.request.post(URL + "api/login", headers={"origin": URL.rstrip("/")},
+                                 data={"username": "demo", "password": "demo-password-change-me"})
+        assert login.ok, login.text()
         page = ctx.new_page()
         page.goto(URL)
         page.wait_for_load_state("networkidle")

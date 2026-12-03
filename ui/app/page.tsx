@@ -10,6 +10,7 @@ import {
   type Draft,
   type Lead,
   type LeadDetail,
+  type Me,
   type Overview,
   type ReviewItem,
   type Run,
@@ -39,6 +40,7 @@ export default function Page() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<LeadDetail | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -55,6 +57,7 @@ export default function Page() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from the API
     void refresh();
+    api.me().then(setMe, () => setMe(null));
   }, [refresh]);
 
   const act = useCallback(
@@ -100,14 +103,25 @@ export default function Page() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {me ? (
+            <span className="text-sm text-muted">
+              Signed in as <strong className="text-ink">{me.user}</strong> ({me.role}) ·{" "}
+              <button
+                className="underline hover:text-ink"
+                onClick={() => api.logout().finally(() => (window.location.href = "/login"))}
+              >
+                Sign out
+              </button>
+            </span>
+          ) : null}
           {ov ? <Pill tone={ov.mode === "offline" ? "muted" : "warm"}>AI mode: {ov.mode}</Pill> : null}
-          <Button kind="primary" disabled={busy} onClick={() => act(api.loadDemo, "Demo inbox loaded through all three channels.")}>
+          <Button kind="primary" disabled={busy || me?.role !== "admin"} onClick={() => act(api.loadDemo, "Demo inbox loaded through all three channels.")}>
             Load demo inbox
           </Button>
           <Button disabled={busy} onClick={() => act(api.pollMailbox, "Mailbox polled.")}>Poll mailbox</Button>
           <Button
             kind={ov?.hubspot_outage ? "danger" : "secondary"}
-            disabled={busy || !ov}
+            disabled={busy || !ov || me?.role !== "admin"}
             onClick={() =>
               act(() => api.setOutage(!ov?.hubspot_outage), ov?.hubspot_outage ? "CRM outage ended." : "CRM outage simulated: HubSpot now answers 503.")
             }

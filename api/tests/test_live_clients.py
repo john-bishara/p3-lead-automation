@@ -14,6 +14,7 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from lead_agent.auth import hash_password
 from lead_agent.config import RetryPolicy, Settings, load_settings
 from lead_agent.crm import CrmRecord, CrmWriter, HubSpotAdapter, MockHubSpot, SheetsCsvAdapter
 from lead_agent.crm.sheets_google import GoogleSheetsAdapter, ServiceAccountTokens
@@ -195,6 +196,8 @@ def test_sheets_bad_service_account_key_is_permanent(sa_info: dict[str, str]) ->
 def own_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "test-" + "a" * 24)
     monkeypatch.setenv("LEAD_AGENT_REVIEWER_KEY", "test-" + "b" * 24)
+    monkeypatch.setenv("LEAD_AGENT_USERS", "ops:admin:" + hash_password("test-password", salt="s"))
+    monkeypatch.setenv("LEAD_AGENT_PSEUDONYM_SALT", "test-" + "c" * 24)
 
 
 def test_live_backends_refuse_the_public_demo_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,6 +208,14 @@ def test_live_backends_refuse_the_public_demo_secrets(monkeypatch: pytest.Monkey
         load_settings()
     own_secrets(monkeypatch)
     assert load_settings().sheets_backend == "live"
+
+
+def test_live_backends_refuse_the_public_demo_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    own_secrets(monkeypatch)
+    monkeypatch.setenv("LEAD_AGENT_USERS", "")
+    monkeypatch.setenv("LEAD_AGENT_SHEETS", "live")
+    with pytest.raises(ValueError, match="LEAD_AGENT_USERS"):
+        load_settings()
 
 
 def test_mocks_stay_the_default(settings: Settings) -> None:
@@ -267,3 +278,17 @@ def test_sheets_5xx_is_retried_by_the_writer(sa_info: dict[str, str], tmp_path: 
     writer = CrmWriter(store, [adapter], POLICY, Alerts(store), sleep=lambda _s: None)
     res = writer.write(REC)
     assert res[0].ok and res[0].attempts == 2
+
+
+def test_own_users_refuse_the_public_demo_secrets_even_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    own_secrets(monkeypatch)
+    monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "")  # falls back to the public demo secret
+    with pytest.raises(ValueError, match="LEAD_AGENT_USERS is set"):
+        load_settings()
+
+
+def test_own_users_refuse_the_public_demo_pseudonym_salt(monkeypatch: pytest.MonkeyPatch) -> None:
+    own_secrets(monkeypatch)
+    monkeypatch.setenv("LEAD_AGENT_PSEUDONYM_SALT", "")  # empty counts as unset
+    with pytest.raises(ValueError, match="LEAD_AGENT_PSEUDONYM_SALT"):
+        load_settings()

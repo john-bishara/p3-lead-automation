@@ -85,7 +85,9 @@ cd ui; npm test; cd ..
 - Synthetic data, one fictional business, 100 messages: the numbers check the mechanism, they are not a benchmark.
 - The n8n path ran once against real accounts with synthetic leads (no screenshots in the repo); the API's own live
   HubSpot / Sheets clients (without n8n) have not run against real accounts yet. Nothing has run with real customers.
-- The reviewer identity is a demo header and the review UI has no login; production puts it behind SSO.
+- The review UI has its own login (user name + password, signed 8-hour session in an httpOnly cookie; roles reviewer
+  and admin). There is no SSO, no password reset and no lock-out after failed logins; the offline demo has one public
+  demo account, which the API refuses when a live CRM is configured.
 - Approved replies are written to a folder, not sent.
 
 ## More

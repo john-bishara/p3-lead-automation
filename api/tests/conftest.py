@@ -26,12 +26,25 @@ def rt(settings: Settings) -> Runtime:
 
 
 @pytest.fixture
-def client(settings: Settings, rt: Runtime) -> Any:
+def anon(settings: Settings, rt: Runtime) -> Any:
+    """A client that has not signed in."""
     from fastapi.testclient import TestClient
 
     from lead_agent.app import create_app
 
     return TestClient(create_app(settings, rt))
+
+
+@pytest.fixture
+def client(anon: Any) -> Any:
+    """A client signed in as the offline demo's admin user (what the review UI's proxy sends)."""
+    from fastapi.testclient import TestClient
+
+    from lead_agent.auth import DEMO_PASSWORD, DEMO_USER
+
+    r = anon.post("/api/login", json={"username": DEMO_USER, "password": DEMO_PASSWORD})
+    assert r.status_code == 200, r.text
+    return TestClient(anon.app, headers={"Authorization": f"Session {r.json()['token']}"})
 
 
 def dev_item(item_id: str) -> dict[str, Any]:
