@@ -41,7 +41,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_ID, ERRORS_ID = "LeadAutoMain0001", "LeadAutoErrors01"
-SHEETS_NODE, IMAP_NODE, IMAP_CRED = "Google Sheets: append lead row", "Mailbox (IMAP)", "IMAP mailbox"
+SHEETS_NODE, IMAP_NODE, IMAP_CRED = "Google Sheets: add or update lead row", "Mailbox (IMAP)", "IMAP mailbox"
 ENV_KEYS = ("LEAD_AGENT_REVIEWER_KEY", "LEAD_AGENT_APPROVAL_SECRET")
 # The node and settings fields this script sends on PUT /workflows/{id}; the OpenAPI schema of n8n 3.4.3 allows
 # these and a few more that these workflows do not use (and rejects anything else).

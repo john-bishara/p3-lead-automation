@@ -275,9 +275,13 @@ function ReviewQueue({ items, busy, act }: { items: ReviewItem[]; busy: boolean;
                 kind="primary"
                 disabled={busy || (noContact && !(phone[r.id] ?? "").trim())}
                 onClick={() => act(() => api.resolve(r.id, "accept", noContact ? { phone: phone[r.id].trim() } : undefined), (r) =>
-                  r.crm === "written"
-                    ? "Accepted: written to the CRM."
-                    : "Accepted, but the CRM write failed: see Dead letters & alerts.")}
+                  typeof r.crm === "object"
+                    ? r.crm.handed_off
+                      ? "Accepted: handed back to n8n, which writes it to the CRM."
+                      : "Accepted, but n8n could not be reached: see Dead letters & alerts."
+                    : r.crm === "written"
+                      ? "Accepted: written to the CRM."
+                      : "Accepted, but the CRM write failed: see Dead letters & alerts.")}
               >
                 Accept as lead
               </Button>

@@ -111,7 +111,7 @@ This changes only your n8n copy, not the file in the repo. Re-activate it in sec
 ## 5. Two values only you know
 
 In the main workflow:
-1. **Google Sheets: append lead row** -> Document -> By ID -> paste your sheet id (it says `REPLACE_WITH_YOUR_SHEET_ID`).
+1. **Google Sheets: add or update lead row** -> Document -> By ID -> paste your sheet id (it says `REPLACE_WITH_YOUR_SHEET_ID`).
 2. Every **Slack** node posts to `#lead-alerts`. If your channel has another name, change it in each Slack node
    (4 in the main workflow, 1 in the error workflow).
 
@@ -230,10 +230,13 @@ re-exports the workflow, and only then does the README say it ran.
 - The approval link is n8n's own resume URL (n8n signs it with `?signature=`) plus this API's signed, single-use
   token. Anyone who has the Slack message can click it within 24 h; protect the Slack channel accordingly.
 - Approving writes the reply to the outbox as approved. Sending it by email is not part of this workflow.
-- A lead that goes to **review** and that a person then accepts in the review UI is written by the API's own CRM
-  writer, not by n8n. With the defaults that is the mock HubSpot and the CSV sheet, so it does **not** reach your
-  real HubSpot and sheet. To change that, run the API with `LEAD_AGENT_HUBSPOT=live` and `LEAD_AGENT_SHEETS=live`
-  (see `.env.example`); handing accepted reviews back to n8n is a possible next step.
+- A lead that goes to **review** and that a person then accepts in the review UI is handed back to n8n: the API
+  re-sends it to the form webhook (`LEAD_AGENT_N8N_REPLAY_URL`) as a replay, and n8n writes it with the corrected
+  fields. If n8n cannot be reached, the hand-off becomes a dead letter that can be replayed. So n8n stays the only
+  writer to HubSpot and the sheet for leads that came in through n8n.
+- The note check searches HubSpot for a note that holds the lead id. HubSpot's search index lags a few seconds behind
+  a write, so a node-level retry seconds after a timed-out (but in fact successful) note write could still add a
+  second note. A dead-letter replay comes minutes later and finds it.
 
 ## Results of the import test (2026-12-03)
 
@@ -254,4 +257,22 @@ Found and fixed during the test: on its first poll the IMAP trigger read two unr
 provider's no-reply addresses in the fresh test inbox, and they became a warm and a cold lead in HubSpot and the
 sheet (deleted by hand afterwards). Mail from no-reply, do-not-reply, bounce, postmaster and mailer-daemon senders
 is now junk without a model call (route `junk`, dropped by the router); checked live after the fix (execution 9).
+
+## Re-test after the round-2 changes (2026-12-03, evening)
+
+What changed in the main workflow: the sheet row is written with **add or update** matched on `lead_id` (was:
+append), the note is created only when **HubSpot: find note for this lead** finds none, and leads accepted in review
+come back through the form webhook. The new version was imported into the same n8n (credentials kept) and published;
+the API container was rebuilt. Synthetic leads, same accounts as above. Evidence: n8n's execution log, and one sheet
+read through n8n.
+
+| Test | Result | n8n executions |
+|---|---|---|
+| R1 new hot lead (DE) | **Pass.** Contact, note (note search: 0 found, so created), one sheet row, Slack approval link; waits for the click. | 10 |
+| R2 replay of R1 (`replay: true`, as the dead-letter replay sends it) | **Pass.** Same lead id; the note search found the R1 note, so **no second note**; the sheet still has **one** row for that lead, now stamped with execution 11 (read back through n8n). | 11 |
+| R3 review lead accepted in the review UI | **Pass.** First run: route review, nothing written (execution 12). After **Accept** in the UI, the API handed it to n8n: a new execution scored it warm and wrote the contact, a note and a sheet row (execution 13). | 12, 13 |
+
+The R1 and R3 contacts, notes and rows stay in the test portal and sheet as evidence. R2 sent a second Slack approval
+message for the same draft, because a replay of a still-pending hot lead asks again; the draft can be approved
+only once: after the first click it is no longer pending, so the other link is refused.
 

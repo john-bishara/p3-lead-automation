@@ -126,7 +126,7 @@ export const api = {
   pollMailbox: () => post<{ results: unknown[] }>("mailbox/poll"),
   setOutage: (on: boolean) => post<{ hubspot_outage: boolean }>("demo/crm-outage", { on }),
   resolve: (id: string, action: "accept" | "junk" | "dismiss", fields?: Partial<Fields>) =>
-    post<{ crm?: string; tier?: string }>(`review/${id}/resolve`, { action, fields }),
+    post<{ crm?: string | { written_by: "n8n"; handed_off: boolean }; tier?: string }>(`review/${id}/resolve`, { action, fields }),
   // The approve click asks the UI server for a signed, single-use token (the server adds the reviewer key),
   // then uses it once, right away.
   approveDraft: async (id: string) => {

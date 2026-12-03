@@ -127,7 +127,8 @@ class Pipeline:
             "id": message_id, "channel": msg.channel, "external_id": msg.external_id, "idem_key": idem,
             "received_at": msg.received_at, "created_at": now_iso(), "raw": msg.raw, "text": msg.text,
             "meta": {"subject": msg.subject, "sender_name": msg.sender_name, "sender_email": msg.sender_email,
-                     "sender_phone": msg.sender_phone, "form_fields": msg.form_fields},
+                     "sender_phone": msg.sender_phone, "form_fields": msg.form_fields,
+                     "crm_writer": "api" if crm_writes else "n8n"},
             "status": "processing"})
         run_id = new_id("run")
         self.store.audit("message_received", {"message_id": message_id, "channel": msg.channel,
@@ -308,7 +309,8 @@ class Pipeline:
         if item["status"] != "open":
             raise ValueError(f"review item is {item['status']}")
         lead = self.store.one("SELECT * FROM leads WHERE id = ?", (item["lead_id"],))
-        msg = self.store.one("SELECT channel, received_at FROM messages WHERE id = ?", (item["message_id"],))
+        msg = self.store.one("SELECT channel, received_at, raw, meta FROM messages WHERE id = ?",
+                             (item["message_id"],))
         assert lead is not None and msg is not None
         out: dict[str, Any] = {"review_id": review_id, "action": action}
         if action == "accept":
@@ -318,8 +320,17 @@ class Pipeline:
             tier, reasons = qualify(fields, self.rules)
             self.store.update("leads", "id", lead["id"], fields=fields.model_dump(), tier=tier, reasons=reasons,
                               intent="sales_inquiry")
-            out["crm"] = self._write_crm(lead["id"], fields, tier, reasons, msg["channel"], msg["received_at"],
-                                         lead["contact_match"], None, item["message_id"])
+            if json.loads(msg["meta"] or "{}").get("crm_writer") == "n8n":
+                # n8n is the only writer for leads that came in through it: hand the lead back to the n8n webhook
+                # (the caller sends it). n8n re-scores it as a replay and gets the corrected fields and the tier.
+                self.store.update("leads", "id", lead["id"], crm_status="handed back to n8n after review")
+                out["crm"] = {"written_by": "n8n", "handed_off": None}
+                out["n8n_payload"] = ({"channel": "form", "form": json.loads(msg["raw"]), "replay": True}
+                                      if msg["channel"] == "form" else
+                                      {"channel": "email", "raw_email": msg["raw"], "replay": True})
+            else:
+                out["crm"] = self._write_crm(lead["id"], fields, tier, reasons, msg["channel"], msg["received_at"],
+                                             lead["contact_match"], None, item["message_id"])
             out["tier"] = tier
             if tier == "hot":
                 d = make_draft(fields, lead["language"] or "en", None, item["message_id"])

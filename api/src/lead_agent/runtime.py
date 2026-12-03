@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -128,3 +129,36 @@ def replay_pipeline_dead_letter(rt: Runtime, dead_letter_id: str, actor: str) ->
     finally:
         if message_id:
             rt.pending.pop(message_id, None)
+
+
+def resolve_review(rt: Runtime, review_id: str, action: str, actor: str,
+                   overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Resolve a review item. A lead that came in through n8n is handed back to the n8n webhook, so n8n stays the
+    only writer to HubSpot and the sheet. If n8n cannot be reached, the hand-off becomes a replayable dead letter."""
+    from .store import new_id, now_iso
+
+    out = rt.pipeline.resolve_review(review_id, action, actor, overrides)
+    payload = out.pop("n8n_payload", None)
+    if payload is None:
+        return out
+    error = ""
+    try:
+        status = rt.n8n_replay.send(payload)
+        error = "" if status < 300 else f"n8n answered HTTP {status}"
+    except ValueError as exc:  # no LEAD_AGENT_N8N_REPLAY_URL
+        error = str(exc)
+    except httpx.HTTPError as exc:
+        error = f"n8n unreachable ({type(exc).__name__})"
+    lead = rt.store.one("SELECT lead_id FROM review_queue WHERE id = ?", (review_id,))
+    lead_id = lead["lead_id"] if lead else None
+    out["crm"]["handed_off"] = not error
+    if error:
+        dl_id = new_id("dl")
+        rt.store.insert("dead_letters", {
+            "id": dl_id, "lead_id": lead_id, "message_id": None, "target": "n8n: review hand-off", "error": error,
+            "attempts": 1, "payload": payload, "idem_key": f"n8n-review:{review_id}", "status": "open",
+            "created_at": now_iso(), "updated_at": now_iso()})
+        rt.alerts.raise_alert("error", "n8n_failure", f"reviewed lead {lead_id} could not be handed to n8n: {error}")
+        out["crm"]["dead_letter_id"] = dl_id
+    rt.store.audit("review_handed_to_n8n", {"review_id": review_id, "lead_id": lead_id, "ok": not error}, actor=actor)
+    return out

@@ -18,7 +18,7 @@ from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
 from .pipeline import RunResult
-from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter, run_pipeline
+from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter, resolve_review, run_pipeline
 from .store import new_id, now_iso
 
 MAX_BODY_BYTES = 256 * 1024
@@ -298,7 +298,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     @app.post("/api/review/{review_id}/resolve")
     def resolve(review_id: str, body: ResolveBody, request: Request) -> dict[str, Any]:
         try:
-            return rt.pipeline.resolve_review(review_id, body.action, actor(request), body.fields)
+            return resolve_review(rt, review_id, body.action, actor(request), body.fields)
         except KeyError as exc:
             raise HTTPException(404, "review item not found") from exc
         except ValueError as exc:
@@ -392,12 +392,12 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
 
 def _lead_view(rt: Runtime, lead: dict[str, Any]) -> dict[str, Any]:
     """What n8n needs to route a lead: route, tier, reasons, fields and the pending draft (if any)."""
-    review = rt.store.one("SELECT reasons FROM review_queue WHERE lead_id = ?", (lead["id"],))
+    review = rt.store.one("SELECT reasons, status, resolution FROM review_queue WHERE lead_id = ?", (lead["id"],))
     draft = rt.store.one("SELECT id, subject, body, status, source FROM drafts WHERE lead_id = ? "
                          "ORDER BY rowid DESC LIMIT 1", (lead["id"],))
-    if review:
+    if review and review["status"] == "open":
         route = "review"
-    elif lead["intent"] == "spam":
+    elif lead["intent"] == "spam" or (review and review["resolution"] != "accept"):
         route = "junk"
     else:
         route = "hot" if lead["tier"] == "hot" else "warm_or_cold"
