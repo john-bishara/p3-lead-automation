@@ -17,7 +17,7 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 | Part | Status |
 |---|---|
 | Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live modes: `LEAD_AGENT_MODE=claude-cli` (local Claude Code) or `anthropic-api` (Messages API, key from the environment, monthly spend cap kept in the database; built and tested with a fake client, not run as a service). |
-| Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). A second, separately generated set of 340 messages is scored for the **rules baseline only**; the agent's answers on it are not recorded yet. A CI gate fails the build if any tracked eval metric (per field, tier, spam, review, injection, cost) drops below master. |
+| Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. Two live Anthropic API runs on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). A second, separately generated set of 340 messages was run live once (agent field accuracy 0.92, tier 0.94; rules 0.79 / 0.63), at $0.14 in total. A CI gate fails the build if any tracked eval metric (per field, tier, spam, review, injection, cost) drops below master. |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
 | Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). |
 | Sending the approved reply and up to 3 follow-ups | The sequence is real code (scheduled, stops when the lead writes back, never sends twice). The mailer is **simulated by default**: `.eml` files in `data/outbox/followups`, **no email is sent**. A Gmail API mailer exists behind `LEAD_AGENT_GMAIL_SEND=1` (off by default, refused with the demo login); it is tested against a fake HTTP transport and **has not sent a real mail**. The booking link is a placeholder (`booking.example`). |
@@ -41,7 +41,9 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 a separate dev split only. A live API run on the same held-out set gave the same headline numbers (field accuracy
 0.969). Brackets: 95% intervals. On the same messages the agent beats the rules by +0.10 [+0.07, +0.14] on field
 accuracy and +0.27 [+0.13, +0.42] on qualification. Method, caveats, the review-threshold sweep and the generated
-340-message set: [docs/EVAL.md](docs/EVAL.md).
+340-message set: [docs/EVAL.md](docs/EVAL.md). On that set (one live API run, not fully independent of the
+system's author) the agent scored 0.922 field accuracy and 0.937 on qualification, against 0.793 and 0.631 for the
+rules; its weak spots there are urgency (0.67) and injections (27 of 34 resisted).
 
 ## Architecture
 ```mermaid
