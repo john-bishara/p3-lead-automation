@@ -148,7 +148,9 @@ class AnthropicAPILLM:
     def __init__(self, model: str, max_usd: float, timeout_s: float = 60, log_path: Path | None = None,
                  client: Any = None) -> None:
         if client is None:
-            import anthropic  # not a project dependency: run with `uv run --project api --with anthropic ...`
+            # Optional, not a project dependency: run with `uv run --project api --with anthropic ...`; CI has no
+            # anthropic installed, so mypy may not find it there.
+            import anthropic  # type: ignore[import-not-found,unused-ignore]
 
             client = anthropic.Anthropic(timeout=timeout_s, max_retries=2)
         self._client = client
