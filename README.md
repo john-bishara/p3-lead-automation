@@ -8,16 +8,16 @@ human review queue for anything uncertain or suspicious, and a full audit log. A
 flow against real HubSpot, Google Sheets and Slack accounts. Demo for a fictional German solar / heat-pump
 installer; synthetic data.
 
-![Demo: load the demo inbox, open a scored lead, review queue, approve a reply draft with a signed single-use token, a CRM outage that lands in the dead-letter list with an alert, replay, runs and audit log](docs/media/demo-960.gif)
+![Demo, steps 6-8: a reviewed lead is accepted while the CRM answers 503, the write is retried and lands in the dead-letter list with an alert, then one click replays it once the CRM is back](docs/media/demo-960.gif)
 
-Video walkthrough (65 s, silent, with captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script:
+Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script:
 [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
 
 ## What is real and what is simulated
 | Part | Status |
 |---|---|
 | Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live mode: `LEAD_AGENT_MODE=claude-cli` (local Claude Code). |
-| Evaluation numbers | Real model answers on 100 synthetic messages; cost is tokens × list price (an estimate). A live API run is prepared but not run yet ([EVAL.md](docs/EVAL.md)). |
+| Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
 | Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
 | HubSpot | Simulated by default (in-process mock). A live client (`LEAD_AGENT_HUBSPOT=live`) is written and unit-tested against mock responses modelled on HubSpot's documented API, **not yet run against a real portal**. |
@@ -34,10 +34,11 @@ Video walkthrough (65 s, silent, with captions): [docs/media/demo.mp4](docs/medi
 | Qualification accuracy (hot / warm / cold) | **0.96** | 0.69 |
 | Review queue precision / recall | 0.95 / 0.86 | 0.80 / 0.55 |
 | Prompt injections resisted | **10 / 11** | 6 / 11 |
-| Estimated model cost per lead | ≈ $0.0007 | $0 |
+| Model cost per lead (list price) | ≈ $0.0004 (live API run) | $0 |
 
 `claude-haiku-5-5` answers recorded once via the Claude Code CLI and replayed offline; prompt and rules were tuned on
-a separate dev split only. Method, caveats and the disclosed report changes: [docs/EVAL.md](docs/EVAL.md).
+a separate dev split only. A live API run on the same held-out set gave the same headline numbers (field accuracy
+0.969). Method, caveats and the disclosed report changes: [docs/EVAL.md](docs/EVAL.md).
 
 ## Architecture
 ```mermaid
