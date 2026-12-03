@@ -182,3 +182,44 @@ def test_mail_from_an_automated_sender_is_junk_without_a_model_call(client: Any,
     body = score(client, rt, {"channel": "email", "raw_email": GOOGLE_ALERT}).json()
     assert body["route"] == "junk" and body["draft"] is None and called == []
     assert client.get("/api/leads").json()[0]["intent"] == "spam"
+
+
+def test_a_pipeline_failure_dead_letter_can_be_replayed(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    """Found in the round-2 engineering critique: the replay of a pipeline dead letter returned HTTP 500, because the
+    writer tried to read the {"message_id": ...} payload as a CRM record."""
+    real_run = rt.pipeline._run
+    calls = {"n": 0}
+
+    def flaky(*a: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("simulated crash")
+        return real_run(*a, **kw)
+
+    monkeypatch.setattr(rt.pipeline, "_run", flaky)
+    assert score(client, rt, {"channel": "form", "form": HOT_FORM}).status_code == 500
+    dl = client.get("/api/dead-letters").json()[0]
+    assert dl["target"] == "pipeline" and dl["status"] == "open"
+    r = client.post(f"/api/dead-letters/{dl['id']}/replay", json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True and r.json()["target"] == "pipeline"
+    leads = client.get("/api/leads").json()
+    assert len(leads) == 1 and leads[0]["tier"] == "hot"
+    assert rt.hubspot is not None and rt.hubspot.contacts == {}  # it came in through n8n: n8n still owns the writes
+    assert client.get("/api/dead-letters").json()[0]["status"] == "replayed"
+    again = client.post(f"/api/dead-letters/{dl['id']}/replay", json={}).json()
+    assert again["ok"] is True and len(client.get("/api/leads").json()) == 1
+
+
+def test_a_pipeline_replay_that_fails_again_stays_one_open_dead_letter(client: Any, rt: Runtime,
+                                                                        monkeypatch: Any) -> None:
+    def crash(*a: Any, **kw: Any) -> Any:
+        raise RuntimeError("still broken")
+
+    monkeypatch.setattr(rt.pipeline, "_run", crash)
+    assert score(client, rt, {"channel": "form", "form": HOT_FORM}).status_code == 500
+    dl_id = client.get("/api/dead-letters").json()[0]["id"]
+    r = client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()
+    assert r["ok"] is False and "failed again" in r["error"]
+    rows = client.get("/api/dead-letters").json()
+    assert len(rows) == 1 and rows[0]["status"] == "open" and rows[0]["attempts"] == 2

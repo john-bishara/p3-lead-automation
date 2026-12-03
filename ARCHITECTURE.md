@@ -125,7 +125,8 @@ Two workflows in `integrations/n8n/`, written for self-hosted n8n 3.4.3 (compose
 - Every node that calls out has node-level retries (3 tries, 2 s apart). n8n's own
   credentials hold all keys; the files only reference credentials by name. `scripts/validate_n8n.py` enforces this in
   CI. WhatsApp stays on the API because its signature has to be checked on the raw body.
-- Status: validated and tested offline, **not yet imported**; see `docs/N8N-IMPORT.md`.
+- Status: validated in CI, then imported into n8n 3.4.3 and tested on 2026-12-03 against real HubSpot, Google
+  Sheets, Slack and Gmail test accounts (5 of 5 tests passed); see `docs/N8N-IMPORT.md`.
 
 ## Going live (not done here; needs accounts)
 - HubSpot: a private-app token with `crm.objects.contacts.read/write`, then `LEAD_AGENT_HUBSPOT=live` and

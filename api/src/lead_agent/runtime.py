@@ -112,3 +112,19 @@ def run_pipeline(rt: Runtime, msg: InboundMessage, key: str | None = None, actor
         return rt.pipeline.ingest(msg, key=key, actor=actor, crm_writes=crm_writes)
     finally:
         rt.pending.pop(key, None)
+
+
+def replay_pipeline_dead_letter(rt: Runtime, dead_letter_id: str, actor: str) -> RunResult:
+    """Replay a 'pipeline' dead letter. The stored message is handed to the offline fallback like a new one."""
+    import json
+
+    row = rt.store.one("SELECT payload FROM dead_letters WHERE id = ?", (dead_letter_id,))
+    message_id = json.loads(row["payload"]).get("message_id") if row else None
+    msg = rt.pipeline.stored_message(message_id) if message_id else None
+    if message_id and msg:
+        rt.pending[message_id] = msg
+    try:
+        return rt.pipeline.replay_failed(dead_letter_id, actor)
+    finally:
+        if message_id:
+            rt.pending.pop(message_id, None)
