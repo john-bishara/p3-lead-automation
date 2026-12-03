@@ -145,3 +145,17 @@ def test_an_n8n_dead_letter_is_replayed_only_once(client: Any, rt: Runtime) -> N
     assert client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()["ok"] is True
     second = client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()
     assert second["error"] == "already replayed" and len(sent) == 1
+
+
+def test_a_retried_form_without_received_at_is_not_scored_twice(client: Any, rt: Runtime) -> None:
+    form = {k: v for k, v in HOT_FORM.items() if k != "received_at"}  # parse_form then stamps "now"
+    first = score(client, rt, {"channel": "form", "form": form, "request_id": "exec-5:0"}).json()
+    retry = score(client, rt, {"channel": "form", "form": form, "request_id": "exec-5:0"}).json()
+    assert retry["lead_id"] == first["lead_id"] and retry["route"] == first["route"]
+    assert len(client.get("/api/leads").json()) == 1
+
+
+def test_two_items_of_one_n8n_execution_are_two_leads(client: Any, rt: Runtime) -> None:
+    a = score(client, rt, {"channel": "form", "form": HOT_FORM, "request_id": "exec-6:0"})
+    b = score(client, rt, {"channel": "form", "form": COLD, "request_id": "exec-6:1"})
+    assert a.status_code == b.status_code == 200 and a.json()["lead_id"] != b.json()["lead_id"]

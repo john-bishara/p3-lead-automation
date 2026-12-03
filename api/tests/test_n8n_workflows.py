@@ -82,7 +82,7 @@ def test_only_a_pending_draft_gets_an_approval_token() -> None:
 
 
 def test_score_calls_carry_the_execution_id_so_a_retry_is_not_a_duplicate() -> None:
-    assert "request_id: $execution.id" in nodes(MAIN)["Score lead (API)"]["parameters"]["jsonBody"]
+    assert "request_id: $execution.id + ':' + $itemIndex" in nodes(MAIN)["Score lead (API)"]["parameters"]["jsonBody"]
 
 
 def test_sheet_cells_are_written_raw_so_lead_text_never_runs_as_a_formula() -> None:

@@ -17,6 +17,7 @@ from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
+from .pipeline import RunResult
 from .runtime import Runtime, build_runtime, ingest, run_pipeline
 from .store import new_id, now_iso
 
@@ -161,7 +162,12 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         n8n workflow writes HubSpot and the sheet itself, so a lead is never written twice."""
         require_reviewer(request)
         msg = parse_form(body.form or {}) if body.channel == "form" else parse_eml(body.raw_email or "")
-        res = run_pipeline(rt, msg, actor="n8n", crm_writes=False)
+        req_key = f"n8n-score:{body.request_id}" if body.request_id else None
+        seen = rt.store.one("SELECT result FROM idempotency WHERE key = ?", (req_key,)) if req_key else None
+        if seen:  # the same n8n item retried (lost response): answer again, never score twice
+            res = RunResult(message_id=seen["result"], status="duplicate")
+        else:
+            res = run_pipeline(rt, msg, actor="n8n", crm_writes=False)
         if res.status == "failed":
             raise HTTPException(500, f"scoring failed for message {res.message_id}; it is in the dead-letter list")
         lead = rt.store.one("SELECT * FROM leads WHERE message_id = ?", (res.message_id,))
@@ -169,12 +175,10 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             raise HTTPException(500, "lead not found after scoring")
         view = _lead_view(rt, lead)
         duplicate = res.status == "duplicate"
-        req_key = f"n8n-score:{body.request_id}" if body.request_id else None
-        if not duplicate and req_key:
+        if req_key and not seen and not duplicate:
             rt.store.insert("idempotency", {"key": req_key, "target": "n8n-score", "result": res.message_id,
                                             "created_at": now_iso()})
-        same_request = req_key is not None and rt.store.one(
-            "SELECT 1 FROM idempotency WHERE key = ? AND result = ?", (req_key, res.message_id)) is not None
+        same_request = seen is not None
         if duplicate and not body.replay and not same_request:
             view["route"] = "duplicate"
         return {**view, "message_id": res.message_id, "duplicate": duplicate, "crm_written_by": "n8n",

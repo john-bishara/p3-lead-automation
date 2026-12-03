@@ -108,7 +108,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, form: $json.form, raw_email: $json.raw_email, replay: $json.replay, request_id: $execution.id }) }}",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, form: $json.form, raw_email: $json.raw_email, replay: $json.replay, request_id: $execution.id + ':' + $itemIndex }) }}",
         "options": {
           "timeout": 120000
         },
