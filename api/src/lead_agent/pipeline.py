@@ -7,8 +7,10 @@ Every step is timed and audited; personal data in the audit trail is pseudonymis
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .config import Settings
@@ -120,13 +122,14 @@ class Pipeline:
         if dup and dup["status"] == "failed" and not self.store.one(
                 "SELECT 1 FROM leads WHERE message_id = ?", (dup["id"],)):
             # an earlier attempt crashed before a lead existed: run it again instead of calling it a duplicate
-            self.store.update("messages", "id", dup["id"], status="processing")
+            token = self._hold_job(dup["id"], crm_writes)
             run_id = new_id("run")
             self.store.audit("failed_message_retried", {"message_id": dup["id"]}, run_id, actor)
             open_dl = self.store.one("SELECT id FROM dead_letters WHERE message_id = ? AND target = 'pipeline' "
                                      "AND status = 'open' ORDER BY rowid DESC LIMIT 1", (dup["id"],))
             dl_id = open_dl["id"] if open_dl else None
             result = self._guarded_run(msg, dup["id"], idem, run_id, key or dup["id"], crm_writes, dead_letter_id=dl_id)
+            self._close_job(dup["id"], token)
             if dl_id and result.status != "failed":  # the retry worked: its dead letter is done
                 self.store.update("dead_letters", "id", dl_id, status="replayed", updated_at=now_iso())
             return result
@@ -134,19 +137,84 @@ class Pipeline:
             self.store.audit("duplicate_delivery_ignored", {"channel": msg.channel, "message_id": dup["id"]},
                              actor=actor)
             return RunResult(message_id=dup["id"], status="duplicate")
+        message_id = self._store_with_job(msg, idem, key, actor, crm_writes, claimed=True)
+        return self.process(message_id, msg, crm_writes, key or message_id, token=1)
+
+    def accept(self, msg: InboundMessage, key: str | None = None, actor: str = "system",
+               crm_writes: bool = True) -> RunResult:
+        """Background mode: store the message and its job in one transaction and return at once; a worker runs the
+        model call and the CRM writes later. A duplicate delivery is answered as one, as in ingest()."""
+        idem = idempotency_key("ingest", msg.channel, msg.external_id)
+        dup = self.store.one("SELECT id, status FROM messages WHERE idem_key = ?", (idem,))
+        if dup and dup["status"] == "failed" and not self.store.one(
+                "SELECT 1 FROM leads WHERE message_id = ?", (dup["id"],)):
+            # as in ingest(): an earlier attempt failed before a lead existed, so the redelivery runs it again
+            with self.store.tx() as c:
+                c.execute("UPDATE messages SET status = 'queued' WHERE id = ?", (dup["id"],))
+                c.execute("UPDATE jobs SET status = 'queued', attempts = 0, lease_until = NULL, updated_at = ? "
+                          "WHERE message_id = ?", (now_iso(), dup["id"]))  # a fresh start, as in inline mode
+            self.store.audit("failed_message_retried", {"message_id": dup["id"]}, actor=actor)
+            return RunResult(message_id=dup["id"], status="queued")
+        if dup:
+            self.store.audit("duplicate_delivery_ignored", {"channel": msg.channel, "message_id": dup["id"]},
+                             actor=actor)
+            return RunResult(message_id=dup["id"], status="duplicate")
+        return RunResult(message_id=self._store_with_job(msg, idem, key, actor, crm_writes, claimed=False),
+                         status="queued")
+
+    def _store_with_job(self, msg: InboundMessage, idem: str, key: str | None, actor: str, crm_writes: bool,
+                        claimed: bool) -> str:
+        """Transactional outbox: the message row and the job that will process it are written together, so a
+        stored message always has a job, even if the process dies right after. claimed=True: this request runs
+        the job itself now (inline mode); it holds a lease, and a worker takes over if the lease runs out."""
         message_id = key or new_id("msg")
-        self.store.insert("messages", {
-            "id": message_id, "channel": msg.channel, "external_id": msg.external_id, "idem_key": idem,
-            "received_at": msg.received_at, "created_at": now_iso(), "raw": msg.raw, "text": msg.text,
-            "meta": {"subject": msg.subject, "sender_name": msg.sender_name, "sender_email": msg.sender_email,
-                     "sender_phone": msg.sender_phone, "form_fields": msg.form_fields,
-                     "crm_writer": "api" if crm_writes else "n8n"},
-            "status": "processing"})
-        run_id = new_id("run")
+        now = now_iso()
+        self.store.insert_all([
+            ("messages", {
+                "id": message_id, "channel": msg.channel, "external_id": msg.external_id, "idem_key": idem,
+                "received_at": msg.received_at, "created_at": now, "raw": msg.raw, "text": msg.text,
+                "meta": {"subject": msg.subject, "sender_name": msg.sender_name, "sender_email": msg.sender_email,
+                         "sender_phone": msg.sender_phone, "form_fields": msg.form_fields,
+                         "crm_writer": "api" if crm_writes else "n8n"},
+                "status": "processing" if claimed else "queued"}),
+            ("jobs", {"id": new_id("job"), "message_id": message_id, "crm_writes": int(crm_writes),
+                      "status": "running" if claimed else "queued", "attempts": 1 if claimed else 0,
+                      "lease_until": lease_until() if claimed else None, "created_at": now, "updated_at": now}),
+        ])
         self.store.audit("message_received", {"message_id": message_id, "channel": msg.channel,
                                               "sender": self.pseudo(msg.sender_email or msg.sender_phone)},
-                         run_id, actor)
-        return self._guarded_run(msg, message_id, idem, run_id, key or message_id, crm_writes)
+                         actor=actor)
+        return message_id
+
+    def process(self, message_id: str, msg: InboundMessage, crm_writes: bool, key: str, token: int) -> RunResult:
+        """Run a stored message's job (model call, routing, CRM writes) for the caller holding it with `token`. The
+        job is closed when the run ends (a failed run is a dead letter, so its job is still done: the dead letter is
+        where it continues)."""
+        idem = idempotency_key("ingest", msg.channel, msg.external_id)
+        result = self._guarded_run(msg, message_id, idem, new_id("run"), key, crm_writes)
+        self._close_job(message_id, token)
+        return result
+
+    def _hold_job(self, message_id: str, crm_writes: bool) -> int:
+        """Take (or re-open) a message's job for this process with a fresh lease; the message is "processing" in
+        the same transaction, so a crash leaves a job a worker will take over. Returns the fencing token."""
+        now = now_iso()
+        with self.store.tx() as c:
+            c.execute("INSERT OR IGNORE INTO jobs (id, message_id, crm_writes, status, attempts, created_at, "
+                      "updated_at) VALUES (?, ?, ?, 'running', 0, ?, ?)",
+                      (new_id("job"), message_id, int(crm_writes), now, now))
+            row = c.execute("UPDATE jobs SET status = 'running', attempts = attempts + 1, lease_until = ?, "
+                            "error = NULL, updated_at = ? WHERE message_id = ? RETURNING attempts",
+                            (lease_until(), now, message_id)).fetchone()
+            c.execute("UPDATE messages SET status = 'processing' WHERE id = ?", (message_id,))
+        return int(row[0])
+
+    def _close_job(self, message_id: str, token: int) -> None:
+        """Close the job only if this caller still holds it (its attempts count is the fencing token): a worker
+        that took over after an expired lease keeps its job open."""
+        with self.store.tx() as c:
+            c.execute("UPDATE jobs SET status = 'done', lease_until = NULL, updated_at = ? "
+                      "WHERE message_id = ? AND attempts = ? AND status = 'running'", (now_iso(), message_id, token))
 
     def stored_message(self, message_id: str) -> InboundMessage | None:
         """Rebuild a stored message (None if it is gone or the retention job blanked it)."""
@@ -208,9 +276,10 @@ class Pipeline:
         run_id = new_id("run")
         self.store.audit("dead_letter_replay_requested", {"dead_letter_id": dead_letter_id,
                                                           "message_id": message_id}, run_id, actor)
-        self.store.update("messages", "id", message_id, status="processing")
+        token = self._hold_job(message_id, writer == "api")
         result = self._guarded_run(msg, message_id, idem["idem_key"] if idem else "", run_id, message_id,
                                    writer == "api", dead_letter_id=dead_letter_id)
+        self._close_job(message_id, token)
         if result.status != "failed":
             if writer == "n8n" and result.lead_id and result.status != "junk":
                 result.handoff_dead_letter_id = self.queue_n8n_handoff(message_id, result.lead_id, "pipeline replay")
@@ -222,6 +291,12 @@ class Pipeline:
         try:
             return self._run(msg, message_id, run_id, key, crm_writes)
         except Exception as exc:  # any unexpected failure: dead letter + alert, never a silent drop
+            other = self.store.one("SELECT id FROM leads WHERE message_id = ?", (message_id,))
+            if isinstance(exc, sqlite3.IntegrityError) and other:
+                # another worker (which took over after this one's lease ran out) stored the lead first: its run
+                # stands, this one stops without marking anything failed
+                self.store.audit("run_superseded", {"message_id": message_id}, run_id)
+                return RunResult(message_id=message_id, status="duplicate", run_id=run_id, lead_id=other["id"])
             self.store.update("messages", "id", message_id, status="failed")
             error = f"{type(exc).__name__}: {exc}"[:500]
             old = dead_letter_id and self.store.one("SELECT attempts FROM dead_letters WHERE id = ?", (dead_letter_id,))
@@ -403,6 +478,13 @@ class Pipeline:
         self.store.audit("review_resolved", {"review_id": review_id, "action": action,
                                              "fields_changed": sorted((overrides or {}).keys())}, actor=actor)
         return out
+
+
+JOB_LEASE_SECONDS = 900  # a job not finished in 15 minutes (longer than any model + CRM retry chain) is taken over
+
+
+def lease_until(seconds: int = JOB_LEASE_SECONDS) -> str:
+    return (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat(timespec="seconds")
 
 
 def seed_contacts(store: Store, contacts: list[dict[str, Any]]) -> None:

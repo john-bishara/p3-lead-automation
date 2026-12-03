@@ -171,7 +171,14 @@ def worst_case_usd(prompt: str) -> float:
 
 def _may_have_been_billed(exc: Exception) -> bool:
     """A timeout or dropped connection may still have been processed (and billed) on the server; a 4xx was not."""
-    name = type(exc).__name__
+    try:
+        import anthropic  # type: ignore[import-not-found,unused-ignore]
+
+        if isinstance(exc, anthropic.APIConnectionError):  # APITimeoutError is a subclass
+            return True
+    except ImportError:
+        pass
+    name = type(exc).__name__  # fakes in tests, and builtin TimeoutError / ConnectionError
     return "Timeout" in name or "Connection" in name
 
 

@@ -126,6 +126,14 @@ def ingest(rt: Runtime, msg: InboundMessage, key: str | None = None, actor: str 
     return run_pipeline(rt, msg, key, actor).public()
 
 
+def receive(rt: Runtime, msg: InboundMessage, key: str | None = None, actor: str = "system") -> dict[str, object]:
+    """An inbound channel message. Inline mode (default): processed in this request. Background mode: stored with
+    its job and answered at once ("queued"); the worker does the model call and the CRM writes."""
+    if rt.settings.worker_mode == "background":
+        return rt.pipeline.accept(msg, key, actor).public()
+    return ingest(rt, msg, key, actor)
+
+
 def run_pipeline(rt: Runtime, msg: InboundMessage, key: str | None = None, actor: str = "system",
                  crm_writes: bool = True) -> RunResult:
     from .store import new_id

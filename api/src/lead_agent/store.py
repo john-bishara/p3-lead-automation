@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS leads (
   issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL,
   match_email TEXT, match_phone TEXT, match_name TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_message ON leads(message_id);
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY, message_id TEXT NOT NULL UNIQUE, crm_writes INTEGER NOT NULL, status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, lease_until TEXT, error TEXT, created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, lease_until);
 CREATE TABLE IF NOT EXISTS model_spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS contacts (
   id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
@@ -118,6 +123,15 @@ class Store:
         values = tuple(json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in row.values())
         with self.tx() as c:
             c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", values)  # noqa: S608 - fixed table names
+
+    def insert_all(self, rows: list[tuple[str, dict[str, Any]]]) -> None:
+        """Several inserts in one transaction: all of them are stored, or none (the outbox pattern)."""
+        with self.tx() as c:
+            for table, row in rows:
+                cols, marks = ", ".join(row), ", ".join("?" for _ in row)
+                values = tuple(json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+                               for v in row.values())
+                c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", values)  # noqa: S608 - fixed names
 
     def update(self, table: str, key: str, key_value: Any, **values: Any) -> None:
         sets = ", ".join(f"{k} = ?" for k in values)

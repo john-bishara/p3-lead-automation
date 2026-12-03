@@ -54,6 +54,8 @@ class Settings:
     scoring_file: Path = PROJECT_ROOT / "config" / "scoring.yaml"
     model: str = "claude-haiku-5-5"
     cli_timeout_s: float = 120.0
+    worker_mode: str = "inline"  # inline: channel messages are processed in the request | background: by a worker
+    worker_threads: int = 2
     max_usd_per_month: float = 5.0  # anthropic-api mode: hard cap on model spend per calendar month (UTC)
     # Demo-only values. Production: set them from a secret store; never commit real ones.
     whatsapp_app_secret: str = "demo-app-secret-not-real"  # noqa: S105 - placeholder for the local simulator
@@ -106,6 +108,13 @@ class Settings:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
 
+def _int(name: str, raw: str, default: int) -> int:
+    try:
+        return int(raw.strip()) if raw.strip() else default
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number, got {raw!r}") from None
+
+
 def _usd(raw: str, default: float) -> float:
     try:
         return float(raw.strip()) if raw.strip() else default
@@ -132,6 +141,8 @@ def load_settings(**overrides: Any) -> Settings:
         data_dir=Path(env.get("LEAD_AGENT_DATA_DIR", str(s.data_dir))),
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
         model=env.get("LEAD_AGENT_MODEL", s.model),
+        worker_mode=env.get("LEAD_AGENT_WORKER", "").strip() or s.worker_mode,
+        worker_threads=_int("LEAD_AGENT_WORKER_THREADS", env.get("LEAD_AGENT_WORKER_THREADS", ""), s.worker_threads),
         max_usd_per_month=_usd(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", ""), s.max_usd_per_month),
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
@@ -162,6 +173,10 @@ def load_settings(**overrides: Any) -> Settings:
                          "salt, a name typed at a failed login could be recovered from the audit trail)")
     if live and not s.users_spec:
         raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
+    if s.worker_mode not in ("inline", "background"):
+        raise ValueError(f"LEAD_AGENT_WORKER must be inline or background, got {s.worker_mode!r}")
+    if not 1 <= s.worker_threads <= 16:
+        raise ValueError("LEAD_AGENT_WORKER_THREADS must be between 1 and 16")
     if s.mode == "anthropic-api":
         if not env.get("ANTHROPIC_API_KEY", "").strip():  # only checked for presence; the SDK reads it itself
             raise ValueError("LEAD_AGENT_MODE=anthropic-api needs ANTHROPIC_API_KEY in the environment")

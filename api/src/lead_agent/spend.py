@@ -8,12 +8,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import NamedTuple
 
 from .store import Store
 
 
 def this_month() -> str:
     return datetime.now(UTC).strftime("%Y-%m")
+
+
+class Receipt(NamedTuple):
+    month: str
+    usd: float
 
 
 class StoreLedger:
@@ -34,12 +40,13 @@ class StoreLedger:
             c.execute("INSERT OR IGNORE INTO model_spend (month, usd) VALUES (?, 0)", (month,))
             cur = c.execute("UPDATE model_spend SET usd = usd + ? WHERE month = ? AND usd + ? <= ?",
                             (usd, month, usd, self.max_usd))
-            return (month, usd) if cur.rowcount == 1 else None
+            return Receipt(month, usd) if cur.rowcount == 1 else None
 
     def settle(self, receipt: object, actual: float) -> None:
         """Replace the reservation with the measured cost, in the month it was booked in (also after a month
         change during the call)."""
-        assert isinstance(receipt, tuple)
-        month, reserved = str(receipt[0]), float(receipt[1])
+        if not isinstance(receipt, Receipt):
+            raise TypeError("settle() needs the receipt reserve() returned")
+        month, reserved = receipt
         with self.store.tx() as c:
             c.execute("UPDATE model_spend SET usd = MAX(0, usd + ?) WHERE month = ?", (actual - reserved, month))

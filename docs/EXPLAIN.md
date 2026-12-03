@@ -275,3 +275,45 @@ The spend cap (`LEAD_AGENT_MAX_USD_PER_MONTH`, default $5) works like this:
 
 **Not done yet.** The service has not been run against the real API. The one live run so far was the held-out eval
 script, which uses an in-memory cap.
+
+### Background worker and transactional outbox
+**What was wrong.** The web request did everything itself: storing the message, calling the model, writing to the
+CRM (with retries). A slow model or CRM made the sender wait. If the process died halfway, the message stayed
+"processing" forever and nothing picked it up.
+
+**What it does now.**
+- **Outbox.** When a message arrives, the message and a job for it are written in one database transaction. Either
+  both exist or neither does, so a stored message always has a job.
+- **Two modes.**
+  - Inline (default): the request runs the job itself, so the answer still contains the lead and the draft.
+  - Background (`LEAD_AGENT_WORKER=background`): the request answers "queued" at once, and worker threads (started
+    with the API, or alone with `python -m lead_agent.worker`) do the model call and the CRM writes.
+- **Lease.** A worker that takes a job gets a 15-minute lease. If it dies, the lease runs out and another worker
+  takes the job over. Taking a job is a single database statement, so two workers never hold the same job at the
+  same time. If a "dead" worker was only slow and finishes late, the take-over count acts as a fencing token: it
+  cannot close the new holder's job, and if the other worker already stored the lead, the late run stops quietly
+  instead of reporting a failure. In that rare case the model is called twice (the lease is 15 minutes, far longer
+  than a normal run).
+- **Retries reuse the job.** A failed message that arrives again, or a dead-letter replay, takes its job back with
+  a fresh lease before running, so a crash during a retry is also picked up.
+- **Giving up safely.**
+  - After 3 interrupted attempts, the job becomes a dead letter with an alert, so a person decides.
+  - If the dead worker had already stored the lead, the job is not run again: scoring twice could write twice.
+    Instead it becomes a dead letter that asks a person to check the lead reached the CRM, then dismiss it.
+- **n8n.** `POST /api/score` always runs inline, because n8n waits for the score.
+
+**How it is tested.** `api/tests/test_worker.py` covers:
+- "queued", then processed by the worker exactly once;
+- the message and its job rolling back together;
+- two workers never getting the same job;
+- a late worker unable to close the new holder's job, and stopping quietly when it lost the race;
+- a retried failed message reopening its job;
+- background mode retrying a failed redelivery like inline mode;
+- a dead worker's job being taken over after its lease;
+- the give-up rules;
+- inline mode recording a finished job;
+- the worker threads draining a queue.
+
+**Limits.** The queue is the SQLite database, so the API and its workers must share one database file on one
+machine. A setup with several machines would move the jobs to Postgres or a queue service (same idea, other
+storage).
