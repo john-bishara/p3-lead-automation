@@ -4,10 +4,10 @@ This spends real money (expected about $0.03-0.05 for the 60 held-out messages w
 below stops it long before anything larger). It needs John's explicit yes and an API key, so it refuses to run
 unless both flags are given:
 
-    uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
+    uv run --project api --with anthropic --with python-dotenv python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
 
-The key comes from ANTHROPIC_API_KEY in the environment (or an `ant auth login` profile); this script never reads
-.env or prints the key. Output: docs/eval/heldout-live-api.json, aggregates only (no per-item answers), with the
+The key comes from ANTHROPIC_API_KEY in the environment; if it is not set there, the script takes that one variable
+(and nothing else) from the git-ignored .env in the repo root. The key is never printed or written anywhere. Output: docs/eval/heldout-live-api.json, aggregates only (no per-item answers), with the
 measured token counts from the API's `usage` field and the cost at list price. The rules baseline is unchanged.
 """
 
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,20 @@ def parse(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--max-usd", type=float, default=None, help="hard cost cap in USD (required, at most 2.00)")
     ap.add_argument("--out", type=Path, default=OUT)
     return ap.parse_args(argv)
+
+
+def load_key_from_dotenv(env_file: Path = ROOT / ".env") -> bool:
+    """Sets ANTHROPIC_API_KEY from .env only if the environment does not already have it. Returns True if found."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return True
+    if not env_file.exists():
+        return False
+    from dotenv import dotenv_values  # optional: `--with python-dotenv`
+
+    key = (dotenv_values(env_file).get("ANTHROPIC_API_KEY") or "").strip()
+    if key:
+        os.environ["ANTHROPIC_API_KEY"] = key
+    return bool(key)
 
 
 def run(args: argparse.Namespace, client: Any = None) -> dict[str, Any]:
@@ -55,6 +70,9 @@ def main(argv: list[str], client: Any = None) -> int:
         return 2
     if args.max_usd is None or not 0 < args.max_usd <= 2.0:
         print("Refused: give a hard cap with --max-usd (more than 0, at most 2.00).")
+        return 2
+    if client is None and not load_key_from_dotenv():
+        print("Refused: ANTHROPIC_API_KEY is not set (environment or .env).")
         return 2
     report = run(args, client)
     print(json.dumps({"agent": report["systems"]["agent"], "live_run": report["live_run"]}, indent=2))

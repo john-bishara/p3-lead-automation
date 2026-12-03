@@ -138,8 +138,13 @@ pytestmark_node = pytest.mark.skipif(NODE is None, reason="node not installed")
 def test_normalise_web_form_and_duplicate_key(tmp_path: Path) -> None:
     form = {"name": "Lena", "email": "Lena@Example.com ", "message": "Need  a heat pump"}
     out = run_code(MAIN, "Normalise lead", {"body": form, "headers": {}}, tmp=tmp_path)
+    stamped = out["form"].pop("received_at")  # stamped once, so retries and replays are the same submission
+    assert stamped.endswith("Z") and "T" in stamped
     assert out["channel"] == "form" and out["form"] == form and out["replay"] is False
     assert out["dedupe_key"] == "form:lena@example.com:need a heat pump"
+    kept = run_code(MAIN, "Normalise lead", {"body": {**form, "received_at": "2026-12-01T10:00:00+01:00"}},
+                    tmp=tmp_path)
+    assert kept["form"]["received_at"] == "2026-12-01T10:00:00+01:00"
 
 
 @pytestmark_node

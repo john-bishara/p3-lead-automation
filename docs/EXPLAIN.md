@@ -17,7 +17,7 @@ One line per node, then ten interview questions with short answers. Files: `inte
 | HubSpot: add note to contact | HTTP Request | Adds a note with tier, reasons, need, budget and timeline through HubSpot's notes API (the HubSpot node has no note action). |
 | Build sheet row | Code | Puts the lead into the 14 sheet columns in a fixed order. |
 | Google Sheets: append lead row | Google Sheets | Appends that row to the "Leads" tab. |
-| Hot lead with a draft? | If | Only hot leads that have a reply draft go on to approval. |
+| Hot lead with a draft? | If | Only hot leads whose reply draft is still pending approval go on to approval (a replay of an approved lead does not ask again). |
 | Request approval token (API) | HTTP Request | Asks the API for a signed, single-use approval token valid for 24 hours. |
 | Slack: hot lead + approval link | Slack | Posts the lead, the draft reply and the approval link (the Wait node's resume URL plus the token). |
 | Wait for approval click | Wait | Pauses the execution until someone opens the link, or for at most 24 hours. |

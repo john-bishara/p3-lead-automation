@@ -159,3 +159,12 @@ def test_two_items_of_one_n8n_execution_are_two_leads(client: Any, rt: Runtime) 
     a = score(client, rt, {"channel": "form", "form": HOT_FORM, "request_id": "exec-6:0"})
     b = score(client, rt, {"channel": "form", "form": COLD, "request_id": "exec-6:1"})
     assert a.status_code == b.status_code == 200 and a.json()["lead_id"] != b.json()["lead_id"]
+
+
+def test_a_dead_letter_replay_in_a_new_execution_returns_the_original_lead(client: Any, rt: Runtime) -> None:
+    # what n8n sends: Normalise stamped received_at, so the replayed payload is byte-for-byte the same form
+    form = {**{k: v for k, v in HOT_FORM.items() if k != "received_at"}, "received_at": "2026-12-03T09:00:00Z"}
+    first = score(client, rt, {"channel": "form", "form": form, "request_id": "exec-10:0"}).json()
+    replay = score(client, rt, {"channel": "form", "form": form, "replay": True, "request_id": "exec-11:0"}).json()
+    assert replay["lead_id"] == first["lead_id"] and replay["route"] == "hot"
+    assert len(client.get("/api/leads").json()) == 1

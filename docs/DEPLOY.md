@@ -11,7 +11,7 @@ The steps below need accounts, keys or a host. Only the project owner can do the
 | 1 | Create the HubSpot, Google Cloud, Google Sheets, Slack and test-mailbox accounts listed in [N8N-IMPORT.md](N8N-IMPORT.md) step 1 | n8n test, live CRM | TODO |
 | 2 | Put your own `LEAD_AGENT_APPROVAL_SECRET` and `LEAD_AGENT_REVIEWER_KEY` in `.env` (see `.env.example`) | any use beyond the demo | TODO |
 | 3 | Import and test the two n8n workflows, record the results and screenshots in N8N-IMPORT.md | the "n8n" claim in the README | TODO |
-| 4 | Live API evaluation run (`scripts/live_eval_api.py`, about $0.03-0.05, cap $0.50) with `ANTHROPIC_API_KEY` set in your shell | measured cost in EVAL.md | TODO, waits for approval |
+| 4 | Live API evaluation run (`scripts/live_eval_api.py`, about $0.03-0.05, cap $0.50) with `ANTHROPIC_API_KEY` in your environment or in the git-ignored `.env` (the script reads only that variable from it) | measured cost in EVAL.md | TODO, waits for approval |
 | 5 | API-only live CRM (without n8n): `LEAD_AGENT_HUBSPOT=live` + token, `LEAD_AGENT_SHEETS=live` + sheet id + service-account file | the API writing to real accounts itself | TODO |
 | 6 | Choose a host (a small VM with Docker is enough) | anything reachable from the internet | TODO |
 | 7 | HTTPS in front of n8n and the API (reverse proxy such as Caddy), set `WEBHOOK_URL` in compose to the public n8n URL | public web form, Slack approval links that work outside your computer | TODO |

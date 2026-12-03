@@ -86,7 +86,7 @@ No code, prompt, label or recording that affects a result changed after the held
 The numbers above replay answers recorded through the Claude Code CLI. A second, cost-measured run calls the
 Anthropic Messages API directly on the same 60 held-out messages, with the same model, prompts and code:
 
-    uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
+    uv run --project api --with anthropic --with python-dotenv python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
 
 Token counts then come from the API's own `usage` field, without the CLI's overhead. Expected cost about
 $0.03-0.05 (74 calls), hard cap $0.50; a refusal, an error or the cap turns that message into a model failure that

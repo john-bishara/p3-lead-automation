@@ -84,3 +84,45 @@ def test_script_end_to_end_with_fake_client_writes_aggregates_only(tmp_path: Pat
     assert report["live_run"]["api_calls"] > 0 and report["live_run"]["cap_reached"] is False
     assert report["systems"]["agent"]["tokens"]["input_tokens"] > 0
     assert "items" not in report and "diffs" not in json.dumps(report)
+
+
+def test_live_client_also_answers_the_reply_draft_calls(tmp_path: Path) -> None:
+    """The live run must measure BOTH calls per hot lead: the pipeline uses one client for extraction and drafts."""
+    from lead_agent.config import load_settings
+    from lead_agent.eval import run_system
+
+    seen: list[str] = []
+
+    class Spy:
+        mode = "anthropic-api"
+
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+
+        def complete(self, task: str, key: str, prompt: str) -> Any:
+            seen.append(task)
+            return self.inner.complete(task, key, prompt)
+
+    from lead_agent.llm import RecordedLLM  # replay the real recordings through the spy: valid hot extractions
+    s = load_settings()
+    rec = RecordedLLM(s.fixtures_dir / "llm_recordings" / "claude_cli" / "dev", None, fallback=None)
+    run_system(s, "dev", "agent", agent_llm=Spy(rec))
+    assert "draft" in seen and any(t != "draft" for t in seen)
+
+
+def test_key_comes_from_the_environment_first_then_only_that_variable_from_dotenv(tmp_path: Path, monkeypatch: Any
+                                                                                   ) -> None:
+    import pytest
+
+    pytest.importorskip("dotenv")
+    mod = _script()
+    env_file = tmp_path / ".env"
+    env_file.write_text("ANTHROPIC_API_KEY" + "=from-file\nOTHER_SECRET=nope\n", encoding="utf-8")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
+    assert mod.load_key_from_dotenv(env_file) and mod.os.environ["ANTHROPIC_API_KEY"] == "from-env"
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("OTHER_SECRET", raising=False)
+    assert mod.load_key_from_dotenv(env_file) and mod.os.environ["ANTHROPIC_API_KEY"] == "from-file"
+    assert "OTHER_SECRET" not in mod.os.environ
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert mod.load_key_from_dotenv(tmp_path / "missing.env") is False
