@@ -76,6 +76,10 @@ def run_job(rt: Runtime, job: dict[str, Any]) -> RunResult | None:
         result = rt.pipeline.process(message_id, msg, bool(job["crm_writes"]), message_id, token=job["attempts"])
     finally:
         rt.pending.pop(message_id, None)
+    if result.status != "failed":  # a replay whose process died mid-run was finished here: close its dead letter
+        with rt.store.tx() as c:
+            c.execute("UPDATE dead_letters SET status = 'replayed', updated_at = ? WHERE message_id = ? "
+                      "AND target = 'pipeline' AND status = 'replaying'", (now_iso(), message_id))
     if result.handoff_dead_letter_id:
         from .runtime import deliver_n8n_handoff
 
