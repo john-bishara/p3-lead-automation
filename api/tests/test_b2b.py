@@ -157,4 +157,5 @@ def test_a_failed_escalation_alert_is_retried_on_the_next_check(rt: Runtime) -> 
     out = ingest(rt, parse_form(HOT_FORM))
     late = datetime.now(UTC) + timedelta(minutes=16)
     assert escalate_slow_hot_leads(rt.store, _Alerts(fail=True), 15, now=late) == []
+    assert rt.store.one("SELECT 1 FROM audit WHERE event = 'speed_to_lead_alert_failed'") is not None
     assert escalate_slow_hot_leads(rt.store, _Alerts(), 15, now=late) == [out["lead_id"]]

@@ -20,6 +20,7 @@ from typing import Any
 
 from .config import STAFF_DOMAIN
 from .extract_llm import parse_json_object
+from .followup import FollowupPlan, plan_rows, summary
 from .llm import Answer, LLMClient
 from .models import LeadFields
 from .store import Store, new_id, now_iso
@@ -173,7 +174,10 @@ def mint_token(store: Store, secret: str, draft_id: str, actor: str, ttl_minutes
     return token
 
 
-def approve(store: Store, secret: str, outbox: Path, draft_id: str, token: str, actor: str) -> Path:
+def approve(store: Store, secret: str, outbox: Path, draft_id: str, token: str, actor: str,
+            plan: FollowupPlan | None = None) -> tuple[Path, list[dict[str, Any]]]:
+    """Approve a draft with a valid single-use token. In the same transaction the reply (step 0) and its follow-ups
+    are queued for the mailer, so an approved reply is never left unsent. Returns the outbox copy and the queue."""
     th = hashlib.sha256((token or "").encode()).hexdigest()
     with store.tx() as c:
         draft = c.execute("SELECT * FROM drafts WHERE id = ?", (draft_id,)).fetchone()
@@ -190,15 +194,20 @@ def approve(store: Store, secret: str, outbox: Path, draft_id: str, token: str, 
         c.execute("UPDATE approval_tokens SET used = 1 WHERE token_hash = ?", (th,))
         c.execute("UPDATE drafts SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?",
                   (now_iso(), actor, draft_id))
-        lead = c.execute("SELECT fields FROM leads WHERE id = ?", (draft["lead_id"],)).fetchone()
+        lead = c.execute("SELECT id, fields FROM leads WHERE id = ?", (draft["lead_id"],)).fetchone()
+        rows = plan_rows(plan, draft, lead)
+        for r in rows:
+            c.execute(f"INSERT INTO followups ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})",  # noqa: S608
+                      tuple(r.values()))
     to = json.loads(lead["fields"]).get("email") if lead else None
     outbox.mkdir(parents=True, exist_ok=True)
     path = outbox / f"{draft_id}.eml"
     path.write_text(f"From: anfrage@{STAFF_DOMAIN}\nTo: {to or '[no email: reply via original channel]'}\n"
                     f"Subject: {draft['subject']}\nX-Lead-Agent-Draft: {draft_id}\nX-Approved-By: {actor}\n\n"
                     f"{draft['body']}\n", encoding="utf-8", newline="\n")
-    store.audit("draft_approved_to_outbox", {"draft_id": draft_id, "file": path.name}, actor=actor)
-    return path
+    store.audit("draft_approved_to_outbox", {"draft_id": draft_id, "file": path.name, "queued_mails": len(rows)},
+                actor=actor)
+    return path, summary(rows)
 
 
 def reject(store: Store, draft_id: str, actor: str) -> None:

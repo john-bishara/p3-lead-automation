@@ -73,6 +73,9 @@ export type ReviewItem = {
   text: string;
 };
 
+export type QueuedMail = { step: number; due_at: string; subject: string };
+export type ApproveResult = { outbox_file: string; sent: boolean; queued_mails: QueuedMail[]; mail_transport: string };
+
 export type Draft = {
   id: string;
   lead_id: string;
@@ -141,8 +144,9 @@ export const api = {
   // The approve click asks for a signed, single-use token as the signed-in user, then uses it once, right away.
   approveDraft: async (id: string) => {
     const { token } = await post<{ token: string }>(`drafts/${id}/approval-token`, {});
-    return post<{ outbox_file: string; sent: boolean }>(`drafts/${id}/approve`, { token });
+    return post<ApproveResult>(`drafts/${id}/approve`, { token });
   },
+  stopFollowups: (leadId: string) => post<{ stopped: number }>(`leads/${leadId}/followups/stop`),
   rejectDraft: (id: string) => post<{ rejected: boolean }>(`drafts/${id}/reject`),
   replay: (id: string) => post<{ ok: boolean; error: string }>(`dead-letters/${id}/replay`),
 };

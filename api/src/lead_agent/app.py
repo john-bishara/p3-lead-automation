@@ -21,6 +21,7 @@ from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
+from .followup import load_plan, stop_for_lead
 from .pipeline import RunResult
 from .reliability import Pseudonymizer
 from .runtime import (
@@ -122,6 +123,7 @@ def _pct(values: list[int], q: float) -> int | None:
 def create_app(settings: Settings | None = None, runtime: Runtime | None = None) -> FastAPI:
     settings = settings or load_settings()
     rt = runtime or build_runtime(settings)
+    followup_plan = load_plan(settings.client_file())  # checked at start-up: a bad plan stops the API
     # no /docs, /redoc or /openapi.json: the route list is not published (the code is the documentation)
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -445,11 +447,22 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def draft_approve(draft_id: str, body: ApproveBody, request: Request) -> dict[str, Any]:
         try:
             who = actor(request)
-            path = approve(rt.store, settings.approval_secret, settings.outbox_dir, draft_id, body.token,
-                           "approval link (via n8n)" if who == SERVICE.name else who)
+            path, queued = approve(rt.store, settings.approval_secret, settings.outbox_dir, draft_id, body.token,
+                                   "approval link (via n8n)" if who == SERVICE.name else who, plan=followup_plan)
         except ApprovalError as exc:
             raise HTTPException(409, str(exc)) from exc
-        return {"approved": True, "outbox_file": path.name, "sent": False}
+        # The reply (step 0) and follow-ups go out through the worker's mailer: mock outbox unless Gmail is on.
+        return {"approved": True, "outbox_file": path.name, "sent": False, "queued_mails": queued,
+                "mail_transport": "gmail" if settings.gmail_send else "outbox (mock, not sent)"}
+
+    @app.get("/api/leads/{lead_id}/followups")
+    def lead_followups(lead_id: str) -> list[dict[str, Any]]:
+        return rt.store.query("SELECT id, step, subject, due_at, status, stop_reason, transport, sent_at "
+                              "FROM followups WHERE lead_id = ? ORDER BY step", (lead_id,))
+
+    @app.post("/api/leads/{lead_id}/followups/stop")
+    def lead_followups_stop(lead_id: str, request: Request) -> dict[str, Any]:
+        return {"stopped": stop_for_lead(rt.store, lead_id, actor(request))}
 
     @app.post("/api/drafts/{draft_id}/reject")
     def draft_reject(draft_id: str, request: Request) -> dict[str, Any]:

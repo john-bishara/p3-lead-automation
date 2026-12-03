@@ -17,6 +17,7 @@ import time
 from typing import Any
 
 from .b2b import escalate_slow_hot_leads
+from .followup import build_mailer, load_plan, send_due
 from .pipeline import RunResult, lease_until
 from .runtime import Runtime, build_runtime
 from .store import new_id, now_iso
@@ -105,6 +106,8 @@ class Worker:
         self.threads = threads
         self.idle_s = idle_s
         self._stop = threading.Event()
+        # the approved reply and its follow-ups: mock outbox unless LEAD_AGENT_GMAIL_SEND=1
+        self.mailer = build_mailer(rt.settings, load_plan(rt.settings.client_file()).sender)
         self._threads: list[threading.Thread] = []
 
     def _loop(self) -> None:
@@ -116,6 +119,7 @@ class Worker:
                     next_check = time.monotonic() + ESCALATION_CHECK_S
                     escalate_slow_hot_leads(self.rt.store, self.rt.alerts,
                                             self.rt.pipeline.client.speed_to_lead_minutes)
+                    send_due(self.rt.store, self.mailer, self.rt.alerts)
             except Exception:  # never let one bad job stop the worker; the lease brings the job back
                 log.exception("worker loop error")
                 busy = False
