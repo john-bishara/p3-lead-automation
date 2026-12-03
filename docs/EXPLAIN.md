@@ -243,3 +243,32 @@ start-up. The GDPR purge blanks the keys together with the lead's fields.
 - checks that an old database is upgraded.
 
 Both eval reports came out identical, apart from the timestamp.
+
+### Model calls through the Anthropic API, with a spend cap that survives restarts
+**What was missing.** The service could only replay recorded answers or call the local Claude Code CLI. A real
+deployment calls the API, and an API call costs money on every message.
+
+**What it does now.** `LEAD_AGENT_MODE=anthropic-api` sends each extraction and reply draft to the Messages API
+(`claude-haiku-5-5`). The key comes only from the `ANTHROPIC_API_KEY` environment variable, and the API refuses to
+start without it.
+
+The spend cap (`LEAD_AGENT_MAX_USD_PER_MONTH`, default $5) works like this:
+- Before each call, the worst case is reserved: every prompt character counted as a token, plus the full 4,000-token
+  output allowance.
+- The check and the reservation are one database statement, so two processes cannot both slip past the cap.
+- After the call, the reservation is replaced by the cost measured from the API's own token counts. A failed call
+  costs nothing.
+- A call that could push the month over the cap is not made. The message goes to human review and a
+  "model unavailable" alert is raised.
+- The total is stored per month in the database, so a restart does not reset it, and a new month starts at $0.
+- The cap only knows the prices of `claude-haiku-5-5`, so any other model is refused at start-up.
+
+**How it is tested.** `api/tests/test_api_mode.py` runs against a fake API client, so no money is spent. It checks:
+- a call that could break the cap is not made;
+- a failed call releases its reservation;
+- the cap holds after a restart and resets in a new month;
+- the start-up checks;
+- a capped message lands in review with an alert.
+
+**Not done yet.** The service has not been run against the real API. The one live run so far was the held-out eval
+script, which uses an in-memory cap.

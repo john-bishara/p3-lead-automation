@@ -16,7 +16,7 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 ## What is real and what is simulated
 | Part | Status |
 |---|---|
-| Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live mode: `LEAD_AGENT_MODE=claude-cli` (local Claude Code). |
+| Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live modes: `LEAD_AGENT_MODE=claude-cli` (local Claude Code) or `anthropic-api` (Messages API, key from the environment, monthly spend cap kept in the database; built and tested with a fake client, not run as a service). |
 | Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
 | Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
