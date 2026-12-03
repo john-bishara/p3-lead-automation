@@ -10,10 +10,11 @@ from typing import Any
 import yaml
 
 from .auth import User, demo_users, parse_users
+from .cost import MODEL as PRICED_MODEL
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-MODES = ("offline", "claude-cli")
+MODES = ("offline", "claude-cli", "anthropic-api")
 HUBSPOT_BACKENDS = ("mock", "live")
 SHEETS_BACKENDS = ("csv", "live")
 
@@ -53,6 +54,7 @@ class Settings:
     scoring_file: Path = PROJECT_ROOT / "config" / "scoring.yaml"
     model: str = "claude-haiku-5-5"
     cli_timeout_s: float = 120.0
+    max_usd_per_month: float = 5.0  # anthropic-api mode: hard cap on model spend per calendar month (UTC)
     # Demo-only values. Production: set them from a secret store; never commit real ones.
     whatsapp_app_secret: str = "demo-app-secret-not-real"  # noqa: S105 - placeholder for the local simulator
     whatsapp_verify_token: str = "demo-verify-token"  # noqa: S105
@@ -104,6 +106,13 @@ class Settings:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
 
+def _usd(raw: str, default: float) -> float:
+    try:
+        return float(raw.strip()) if raw.strip() else default
+    except ValueError:
+        raise ValueError(f"LEAD_AGENT_MAX_USD_PER_MONTH must be a number of US dollars, got {raw!r}") from None
+
+
 def load_settings(**overrides: Any) -> Settings:
     env = os.environ
     s = Settings()
@@ -123,6 +132,7 @@ def load_settings(**overrides: Any) -> Settings:
         data_dir=Path(env.get("LEAD_AGENT_DATA_DIR", str(s.data_dir))),
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
         model=env.get("LEAD_AGENT_MODEL", s.model),
+        max_usd_per_month=_usd(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", ""), s.max_usd_per_month),
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
         pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", "").strip() or s.pseudonym_salt,
@@ -152,5 +162,12 @@ def load_settings(**overrides: Any) -> Settings:
                          "salt, a name typed at a failed login could be recovered from the audit trail)")
     if live and not s.users_spec:
         raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
+    if s.mode == "anthropic-api":
+        if not env.get("ANTHROPIC_API_KEY", "").strip():  # only checked for presence; the SDK reads it itself
+            raise ValueError("LEAD_AGENT_MODE=anthropic-api needs ANTHROPIC_API_KEY in the environment")
+        if s.model != PRICED_MODEL:
+            raise ValueError(f"the spend cap only knows the prices of {PRICED_MODEL}; set LEAD_AGENT_MODEL to it")
+        if not 0 < s.max_usd_per_month <= 100:
+            raise ValueError("LEAD_AGENT_MAX_USD_PER_MONTH must be above 0 and at most 100")
     s.users()  # fail at start-up on a malformed LEAD_AGENT_USERS, not at the first login
     return s

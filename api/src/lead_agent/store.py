@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS leads (
   issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL,
   match_email TEXT, match_phone TEXT, match_name TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_message ON leads(message_id);
+CREATE TABLE IF NOT EXISTS model_spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS contacts (
   id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
   origin_message_id TEXT, created_at TEXT NOT NULL);

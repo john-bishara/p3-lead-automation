@@ -45,7 +45,11 @@ def test_answer_carries_measured_usage_and_splits_system_from_input() -> None:
 
 def test_cost_cap_stops_further_calls_and_fails_closed() -> None:
     c = client()
-    llm = AnthropicAPILLM("m", max_usd=0.0002, client=c)  # one call costs $0.0002
+    from lead_agent.llm import worst_case_usd
+
+    # each call reserves its worst case before it is made; after the first ($0.0002 measured) there is not room for
+    # another worst case
+    llm = AnthropicAPILLM("m", max_usd=0.0002 + worst_case_usd("p") * 0.99, client=c)
     llm.complete("t", "a", "p")
     capped = llm.complete("t", "b", "p")
     assert str(capped) == "" and "cost cap" in capped.source and len(c.messages.calls) == 1

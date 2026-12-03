@@ -23,6 +23,7 @@ from .llm import Answer, LLMClient, build_llm
 from .models import InboundMessage
 from .pipeline import Pipeline, RunResult, seed_contacts
 from .reliability import Alerts, PermanentError, RetryableError, RetryOutcome, call_with_retry
+from .spend import StoreLedger
 from .store import Store
 
 
@@ -114,7 +115,8 @@ def build_runtime(settings: Settings, *, system: str = "agent", split: str = "de
     pending: dict[str, InboundMessage] = {}
     llm = build_llm(settings.mode, model=settings.model, timeout_s=settings.cli_timeout_s,
                     recordings_dir=settings.fixtures_dir / "llm_recordings" / "claude_cli" / split,
-                    log_path=settings.llm_log_path, fallback=None if strict else mock_fallback(pending))
+                    log_path=settings.llm_log_path, fallback=None if strict else mock_fallback(pending),
+                    ledger=StoreLedger(store, settings.max_usd_per_month) if settings.mode == "anthropic-api" else None)
     pipeline = Pipeline(settings, store, writer, alerts, llm, system=system)
     replay = N8nReplay(settings.n8n_replay_url, httpx.Client(timeout=10), settings.retry, sleep)
     return Runtime(settings, store, hubspot, sheet, alerts, writer, llm, pipeline, pending, replay)
