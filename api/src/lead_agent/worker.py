@@ -1,0 +1,129 @@
+"""Background worker: runs queued jobs (model call, routing, CRM writes) outside the web request.
+
+A job is claimed with one UPDATE that also sets a lease. If the worker dies mid-job, the lease runs out and the
+next worker takes the job over, so a stored message is never silently dropped. After MAX_ATTEMPTS take-overs the
+job is given up: it becomes a dead letter with an alert, and a person decides (replay or dismiss).
+
+Start it with the API (LEAD_AGENT_WORKER=background starts LEAD_AGENT_WORKER_THREADS threads), or alone:
+    uv run --project api python -m lead_agent.worker
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from typing import Any
+
+from .pipeline import RunResult, lease_until
+from .runtime import Runtime, build_runtime
+from .store import new_id, now_iso
+
+MAX_ATTEMPTS = 3
+log = logging.getLogger("lead_agent.worker")
+
+
+def claim(rt: Runtime) -> dict[str, Any] | None:
+    """Take the oldest queued job, or a running one whose lease ran out (its worker died). Atomic: two workers
+    never get the same job."""
+    now = now_iso()
+    with rt.store.tx() as c:
+        row = c.execute(
+            "UPDATE jobs SET status = 'running', attempts = attempts + 1, lease_until = ?, updated_at = ? "
+            "WHERE id = (SELECT id FROM jobs WHERE status = 'queued' OR (status = 'running' AND lease_until < ?) "
+            "ORDER BY created_at, rowid LIMIT 1) RETURNING id, message_id, crm_writes, attempts",
+            (lease_until(), now, now)).fetchone()
+    return dict(row) if row else None
+
+
+def give_up(rt: Runtime, job: dict[str, Any], reason: str) -> None:
+    message_id = job["message_id"]
+    with rt.store.tx() as c:
+        c.execute("UPDATE jobs SET status = 'failed', error = ?, lease_until = NULL, updated_at = ? WHERE id = ?",
+                  (reason, now_iso(), job["id"]))
+        c.execute("UPDATE messages SET status = 'failed' WHERE id = ?", (message_id,))
+    rt.store.insert("dead_letters", {
+        "id": new_id("dl"), "lead_id": None, "message_id": message_id, "target": "pipeline", "error": reason,
+        "attempts": job["attempts"], "payload": {"message_id": message_id, "crm_writes": bool(job["crm_writes"])},
+        "idem_key": f"job:{job['id']}", "status": "open", "created_at": now_iso(), "updated_at": now_iso()})
+    rt.alerts.raise_alert("error", "job_given_up", f"job for message {message_id} given up: {reason}")
+
+
+def run_job(rt: Runtime, job: dict[str, Any]) -> RunResult | None:
+    message_id = job["message_id"]
+    if rt.store.one("SELECT 1 FROM leads WHERE message_id = ?", (message_id,)):
+        # an earlier worker died after the lead was stored: scoring is done, but the CRM write may be missing
+        give_up(rt, job, "worker stopped after the lead was stored; check the CRM write before replaying")
+        return None
+    if job["attempts"] > MAX_ATTEMPTS:
+        give_up(rt, job, f"worker stopped {MAX_ATTEMPTS} times while processing this message")
+        return None
+    msg = rt.pipeline.stored_message(message_id)
+    if msg is None:
+        give_up(rt, job, "message is gone (purged) before it was processed")
+        return None
+    rt.pending[message_id] = msg  # the offline stand-in answers from the stored message, as for a new one
+    try:
+        result = rt.pipeline.process(message_id, msg, bool(job["crm_writes"]), message_id)
+    finally:
+        rt.pending.pop(message_id, None)
+    if result.handoff_dead_letter_id:
+        from .runtime import deliver_n8n_handoff
+
+        deliver_n8n_handoff(rt, result.handoff_dead_letter_id, "worker")
+    return result
+
+
+def run_once(rt: Runtime) -> bool:
+    """Run one job if there is one. Returns False when the queue is empty."""
+    job = claim(rt)
+    if job is None:
+        return False
+    run_job(rt, job)
+    return True
+
+
+class Worker:
+    def __init__(self, rt: Runtime, threads: int = 1, idle_s: float = 0.5) -> None:
+        self.rt = rt
+        self.threads = threads
+        self.idle_s = idle_s
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                busy = run_once(self.rt)
+            except Exception:  # never let one bad job stop the worker; the lease brings the job back
+                log.exception("worker loop error")
+                busy = False
+            if not busy:
+                self._stop.wait(self.idle_s)
+
+    def start(self) -> None:
+        for i in range(self.threads):
+            t = threading.Thread(target=self._loop, name=f"lead-worker-{i}", daemon=True)
+            t.start()
+            self._threads.append(t)
+
+    def stop(self, timeout: float = 10) -> None:
+        self._stop.set()
+        for t in self._threads:
+            t.join(timeout)
+
+
+def main() -> None:  # pragma: no cover - long-running process
+    from .config import load_settings
+
+    logging.basicConfig(level=logging.INFO)
+    settings = load_settings()
+    worker = Worker(build_runtime(settings), threads=settings.worker_threads)
+    worker.start()
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        worker.stop()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

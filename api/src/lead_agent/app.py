@@ -6,6 +6,8 @@ import hmac
 import json
 import re
 import statistics
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -21,8 +23,17 @@ from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
 from .pipeline import RunResult
 from .reliability import Pseudonymizer
-from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter, resolve_review, run_pipeline
+from .runtime import (
+    Runtime,
+    build_runtime,
+    ingest,
+    receive,
+    replay_pipeline_dead_letter,
+    resolve_review,
+    run_pipeline,
+)
 from .store import new_id, now_iso
+from .worker import Worker
 
 MAX_BODY_BYTES = 256 * 1024
 
@@ -112,8 +123,20 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     settings = settings or load_settings()
     rt = runtime or build_runtime(settings)
     # no /docs, /redoc or /openapi.json: the route list is not published (the code is the documentation)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # background mode: workers run the queued jobs. Inline mode: one worker still takes over jobs whose
+        # request died mid-run (their lease ran out), so a stored message is never left unprocessed.
+        worker = Worker(rt, threads=settings.worker_threads if settings.worker_mode == "background" else 1,
+                        idle_s=0.5 if settings.worker_mode == "background" else 30)
+        worker.start()
+        try:
+            yield
+        finally:
+            worker.stop()
+
     app = FastAPI(title="Inbound Lead & Inbox Automation Agent", version="0.1.0",
-                  docs_url=None, redoc_url=None, openapi_url=None)
+                  docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.rt = rt
     users = settings.users()
     throttle = LoginThrottle()
@@ -229,7 +252,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     # ----------------------------------------------------------------------------------------- channels
     @app.post("/api/webhooks/form")
     def webhook_form(payload: dict[str, Any]) -> dict[str, Any]:
-        return ingest(rt, parse_form(payload))
+        return receive(rt, parse_form(payload))
 
     @app.get("/api/webhooks/whatsapp")
     def whatsapp_verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias="hub.verify_token"),
@@ -250,7 +273,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             payload = json.loads(raw)
         except ValueError as exc:
             raise HTTPException(400, "invalid JSON") from exc
-        return {"results": [ingest(rt, m) for m in parse_webhook(payload)]}
+        return {"results": [receive(rt, m) for m in parse_webhook(payload)]}
 
     @app.post("/api/score")
     def score(body: ScoreBody, request: Request) -> dict[str, Any]:
@@ -528,4 +551,4 @@ def _replay_n8n(rt: Runtime, dl_id: str, payload: dict[str, Any], who: str) -> d
 def _poll(rt: Runtime, keys: dict[str, str]) -> list[dict[str, Any]]:
     seen = {r["external_id"] for r in rt.store.query("SELECT external_id FROM messages WHERE channel = 'email'")}
     unseen = FolderMailbox(rt.settings.mailbox_dir).fetch_unseen(seen)
-    return [ingest(rt, m, key=keys.get(m.external_id)) for m in unseen]
+    return [receive(rt, m, key=keys.get(m.external_id)) for m in unseen]

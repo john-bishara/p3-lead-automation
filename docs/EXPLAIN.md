@@ -275,3 +275,36 @@ The spend cap (`LEAD_AGENT_MAX_USD_PER_MONTH`, default $5) works like this:
 
 **Not done yet.** The service has not been run against the real API. The one live run so far was the held-out eval
 script, which uses an in-memory cap.
+
+### Background worker and transactional outbox
+**What was wrong.** The web request did everything itself: storing the message, calling the model, writing to the
+CRM (with retries). A slow model or CRM made the sender wait. If the process died halfway, the message stayed
+"processing" forever and nothing picked it up.
+
+**What it does now.**
+- **Outbox.** When a message arrives, the message and a job for it are written in one database transaction. Either
+  both exist or neither does, so a stored message always has a job.
+- **Two modes.**
+  - Inline (default): the request runs the job itself, so the answer still contains the lead and the draft.
+  - Background (`LEAD_AGENT_WORKER=background`): the request answers "queued" at once, and worker threads (started
+    with the API, or alone with `python -m lead_agent.worker`) do the model call and the CRM writes.
+- **Lease.** A worker that takes a job gets a 15-minute lease. If it dies, the lease runs out and another worker
+  takes the job over. Two workers can never take the same job, because taking it is a single database statement.
+- **Giving up safely.**
+  - After 3 take-overs, the job becomes a dead letter with an alert, so a person decides.
+  - If the dead worker had already stored the lead, the job is not run again: scoring twice could write twice.
+    Instead it becomes a dead letter with the note "check the CRM write before replaying".
+- **n8n.** `POST /api/score` always runs inline, because n8n waits for the score.
+
+**How it is tested.** `api/tests/test_worker.py` covers:
+- "queued", then processed by the worker exactly once;
+- the message and its job rolling back together;
+- two workers never getting the same job;
+- a dead worker's job being taken over after its lease;
+- the give-up rules;
+- inline mode recording a finished job;
+- the worker threads draining a queue.
+
+**Limits.** The queue is the SQLite database, so the API and its workers must share one database file on one
+machine. A setup with several machines would move the jobs to Postgres or a queue service (same idea, other
+storage).
