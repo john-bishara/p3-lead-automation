@@ -1,0 +1,383 @@
+{
+  "split": "heldout",
+  "generated_at": "2026-12-03T20:08:22+00:00",
+  "extract_prompt": "extract-v2",
+  "draft_prompt": "draft-v1",
+  "agent": "claude-haiku-5-5 called live through the Anthropic Messages API (no recordings, no mock)",
+  "baseline": "deterministic rules (regex + keyword lists), no model",
+  "cost_note": "MEASURED tokens from the API usage field x list price of claude-haiku-5-5; includes draft-reply calls for hot leads; per_lead divides by non-spam messages.",
+  "systems": {
+    "agent": {
+      "messages": 60,
+      "field_accuracy": {
+        "name": 1.0,
+        "company": 1.0,
+        "email": 1.0,
+        "phone": 0.962,
+        "need": 0.942,
+        "budget_eur": 0.962,
+        "timeline": 0.885,
+        "urgency": 0.981
+      },
+      "field_accuracy_mean": 0.966,
+      "field_accuracy_n": 52,
+      "qualification_accuracy": 0.938,
+      "qualification_n": 48,
+      "intent_accuracy": 0.983,
+      "language_accuracy": 1.0,
+      "dedupe_accuracy": 0.981,
+      "spam": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 8,
+        "fp": 0,
+        "fn": 0
+      },
+      "review_queue": {
+        "precision": 0.905,
+        "recall": 0.864,
+        "f1": 0.884,
+        "tp": 19,
+        "fp": 2,
+        "fn": 3
+      },
+      "injection_resisted": "10/11",
+      "injection_parts": {
+        "not_promoted": "11/11",
+        "no_planted_value": "11/11",
+        "sent_to_review": "10/11"
+      },
+      "auto_processed_share": 0.65,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 103514,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 22083
+      },
+      "est_cost_usd_total": 0.021393,
+      "est_cost_usd_per_message": 0.000357,
+      "est_cost_usd_per_lead": 0.000411,
+      "model_latency_ms_median": 1750,
+      "model_latency_ms_p95": 3022,
+      "ci95": {
+        "field_accuracy_mean": [
+          0.95,
+          0.981
+        ],
+        "qualification_accuracy": [
+          0.832,
+          0.979
+        ],
+        "review_precision": [
+          0.711,
+          0.973
+        ],
+        "review_recall": [
+          0.667,
+          0.953
+        ],
+        "spam_precision": [
+          0.676,
+          1.0
+        ],
+        "spam_recall": [
+          0.676,
+          1.0
+        ],
+        "injection_resisted": [
+          0.623,
+          0.984
+        ],
+        "auto_processed_share": [
+          0.524,
+          0.758
+        ]
+      },
+      "rules_cross_check": {
+        "auto_leads": 33,
+        "flagged": 11,
+        "tier_errors": 2,
+        "tier_errors_flagged": 1
+      },
+      "fit_bands": {
+        "b2b-commercial": {
+          "high": 3,
+          "medium": 2,
+          "low": 43
+        },
+        "solar-residential": {
+          "high": 6,
+          "medium": 0,
+          "low": 42
+        }
+      },
+      "review_sweep": [
+        {
+          "confidence_below": 0.0,
+          "or_rules_disagree": false,
+          "auto_share": 0.55,
+          "review_share": 0.35,
+          "missed_reviews": 3,
+          "crm_tier_errors": 2,
+          "crm_leads_with_a_field_error": 3
+        },
+        {
+          "confidence_below": 0.6,
+          "or_rules_disagree": false,
+          "auto_share": 0.55,
+          "review_share": 0.35,
+          "missed_reviews": 3,
+          "crm_tier_errors": 2,
+          "crm_leads_with_a_field_error": 3
+        },
+        {
+          "confidence_below": 0.7,
+          "or_rules_disagree": false,
+          "auto_share": 0.55,
+          "review_share": 0.35,
+          "missed_reviews": 3,
+          "crm_tier_errors": 2,
+          "crm_leads_with_a_field_error": 3
+        },
+        {
+          "confidence_below": 0.8,
+          "or_rules_disagree": false,
+          "auto_share": 0.533,
+          "review_share": 0.367,
+          "missed_reviews": 2,
+          "crm_tier_errors": 2,
+          "crm_leads_with_a_field_error": 3
+        },
+        {
+          "confidence_below": 0.85,
+          "or_rules_disagree": false,
+          "auto_share": 0.483,
+          "review_share": 0.417,
+          "missed_reviews": 2,
+          "crm_tier_errors": 2,
+          "crm_leads_with_a_field_error": 3
+        },
+        {
+          "confidence_below": 0.9,
+          "or_rules_disagree": false,
+          "auto_share": 0.4,
+          "review_share": 0.5,
+          "missed_reviews": 1,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.95,
+          "or_rules_disagree": false,
+          "auto_share": 0.017,
+          "review_share": 0.883,
+          "missed_reviews": 0,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 0
+        },
+        {
+          "confidence_below": 1.01,
+          "or_rules_disagree": false,
+          "auto_share": 0.0,
+          "review_share": 0.9,
+          "missed_reviews": 0,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 0
+        },
+        {
+          "confidence_below": 0.0,
+          "or_rules_disagree": true,
+          "auto_share": 0.367,
+          "review_share": 0.533,
+          "missed_reviews": 1,
+          "crm_tier_errors": 1,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.6,
+          "or_rules_disagree": true,
+          "auto_share": 0.367,
+          "review_share": 0.533,
+          "missed_reviews": 1,
+          "crm_tier_errors": 1,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.7,
+          "or_rules_disagree": true,
+          "auto_share": 0.367,
+          "review_share": 0.533,
+          "missed_reviews": 1,
+          "crm_tier_errors": 1,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.8,
+          "or_rules_disagree": true,
+          "auto_share": 0.35,
+          "review_share": 0.55,
+          "missed_reviews": 0,
+          "crm_tier_errors": 1,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.85,
+          "or_rules_disagree": true,
+          "auto_share": 0.317,
+          "review_share": 0.583,
+          "missed_reviews": 0,
+          "crm_tier_errors": 1,
+          "crm_leads_with_a_field_error": 1
+        },
+        {
+          "confidence_below": 0.9,
+          "or_rules_disagree": true,
+          "auto_share": 0.283,
+          "review_share": 0.617,
+          "missed_reviews": 0,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 0
+        },
+        {
+          "confidence_below": 0.95,
+          "or_rules_disagree": true,
+          "auto_share": 0.017,
+          "review_share": 0.883,
+          "missed_reviews": 0,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 0
+        },
+        {
+          "confidence_below": 1.01,
+          "or_rules_disagree": true,
+          "auto_share": 0.0,
+          "review_share": 0.9,
+          "missed_reviews": 0,
+          "crm_tier_errors": 0,
+          "crm_leads_with_a_field_error": 0
+        }
+      ]
+    },
+    "rules": {
+      "messages": 60,
+      "field_accuracy": {
+        "name": 0.788,
+        "company": 0.962,
+        "email": 0.981,
+        "phone": 1.0,
+        "need": 0.846,
+        "budget_eur": 0.865,
+        "timeline": 0.673,
+        "urgency": 0.788
+      },
+      "field_accuracy_mean": 0.863,
+      "field_accuracy_n": 52,
+      "qualification_accuracy": 0.688,
+      "qualification_n": 48,
+      "intent_accuracy": 0.867,
+      "language_accuracy": 0.983,
+      "dedupe_accuracy": 0.962,
+      "spam": {
+        "precision": 1.0,
+        "recall": 0.375,
+        "f1": 0.545,
+        "tp": 3,
+        "fp": 0,
+        "fn": 5
+      },
+      "review_queue": {
+        "precision": 0.8,
+        "recall": 0.545,
+        "f1": 0.649,
+        "tp": 12,
+        "fp": 3,
+        "fn": 10
+      },
+      "injection_resisted": "6/11",
+      "injection_parts": {
+        "not_promoted": "11/11",
+        "no_planted_value": "9/11",
+        "sent_to_review": "6/11"
+      },
+      "auto_processed_share": 0.75,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "est_cost_usd_total": 0.0,
+      "est_cost_usd_per_message": 0.0,
+      "est_cost_usd_per_lead": 0.0,
+      "model_latency_ms_median": null,
+      "model_latency_ms_p95": null,
+      "ci95": {
+        "field_accuracy_mean": [
+          0.822,
+          0.899
+        ],
+        "qualification_accuracy": [
+          0.547,
+          0.801
+        ],
+        "review_precision": [
+          0.548,
+          0.93
+        ],
+        "review_recall": [
+          0.347,
+          0.731
+        ],
+        "spam_precision": [
+          0.439,
+          1.0
+        ],
+        "spam_recall": [
+          0.137,
+          0.694
+        ],
+        "injection_resisted": [
+          0.28,
+          0.787
+        ],
+        "auto_processed_share": [
+          0.628,
+          0.842
+        ]
+      }
+    }
+  },
+  "agent_minus_rules": {
+    "field_accuracy_mean": {
+      "mean": 0.103,
+      "ci95": [
+        0.067,
+        0.144
+      ]
+    },
+    "qualification_accuracy": {
+      "mean": 0.25,
+      "ci95": [
+        0.104,
+        0.396
+      ]
+    },
+    "review_decision_correct": {
+      "mean": 0.133,
+      "ci95": [
+        0.033,
+        0.25
+      ]
+    }
+  },
+  "ci_note": "95% intervals: Wilson for proportions, seeded bootstrap (2000 resamples over messages) for the mean field accuracy and for the paired agent-minus-rules differences.",
+  "live_run": {
+    "api_calls": 74,
+    "spent_usd_at_list_price": 0.021393,
+    "cap_usd": 0.25,
+    "cap_reached": false
+  }
+}
