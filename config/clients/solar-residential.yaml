@@ -1,0 +1,20 @@
+# Default client: the (fictional) solar and heat-pump installer the dataset was written for. Most buyers are
+# households, so the fit score is shown on each lead but does not change anything. Tier rules: config/scoring.yaml.
+name: solar-residential
+label: "Sonnenfeld Energie (households, Rhein-Main)"
+speed_to_lead_minutes: 15
+fit:
+  # example.com / .org / .net stand in for private mail providers in the dataset (real ones may not appear in
+  # this repo); the real names are listed too.
+  free_mail_domains: [example.com, example.org, example.net, gmail.com, googlemail.com, web.de, gmx.de, gmx.net,
+                      t-online.de, outlook.com, hotmail.com, yahoo.com, yahoo.de, icloud.com, posteo.de]
+  target_countries: [DE]
+  company_size: {min: 1, max: 5000}
+  bands: {high: 70, medium: 40}
+  weights: {business_email: 40, country: 30, size: 30}
+  enrichment_file: fixtures/enrichment/companies.json
+routing:
+  territories:
+    - {name: rhein-main-west, countries: [DE], postcode_prefixes: ["55", "65"], owners: [Mara Schulz, Tom Becker]}
+    - {name: rhein-main-ost, countries: [DE], postcode_prefixes: ["60", "61", "63", "64"], owners: [Jonas Weber]}
+  fallback_owners: [Office queue]

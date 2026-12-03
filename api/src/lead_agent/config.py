@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import yaml
 
 from .auth import User, demo_users, parse_users
+from .b2b import ClientConfig, load_client
 from .cost import MODEL as PRICED_MODEL
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -52,6 +54,7 @@ class Settings:
     fixtures_dir: Path = PROJECT_ROOT / "fixtures"
     data_dir: Path = PROJECT_ROOT / "data"
     scoring_file: Path = PROJECT_ROOT / "config" / "scoring.yaml"
+    client: str = "solar-residential"  # config/clients/<client>.yaml: fit score, territories, owners, speed to lead
     model: str = "claude-haiku-5-5"
     cli_timeout_s: float = 120.0
     worker_mode: str = "inline"  # inline: channel messages are processed in the request | background: by a worker
@@ -104,6 +107,14 @@ class Settings:
     def scoring(self) -> ScoringRules:
         return load_scoring(self.scoring_file)
 
+    def client_config(self) -> ClientConfig:
+        if not re.fullmatch(r"[a-z0-9-]{1,40}", self.client):
+            raise ValueError(f"LEAD_AGENT_CLIENT must be a client file name, got {self.client!r}")
+        path = PROJECT_ROOT / "config" / "clients" / f"{self.client}.yaml"
+        if not path.exists():
+            raise ValueError(f"no client config {path.name} in config/clients/")
+        return load_client(path, PROJECT_ROOT)
+
     def users(self) -> dict[str, User]:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
@@ -140,6 +151,7 @@ def load_settings(**overrides: Any) -> Settings:
         fixtures_dir=Path(env.get("LEAD_AGENT_FIXTURES_DIR", str(s.fixtures_dir))),
         data_dir=Path(env.get("LEAD_AGENT_DATA_DIR", str(s.data_dir))),
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
+        client=env.get("LEAD_AGENT_CLIENT", "").strip() or s.client,
         model=env.get("LEAD_AGENT_MODEL", s.model),
         worker_mode=env.get("LEAD_AGENT_WORKER", "").strip() or s.worker_mode,
         worker_threads=_int("LEAD_AGENT_WORKER_THREADS", env.get("LEAD_AGENT_WORKER_THREADS", ""), s.worker_threads),
@@ -184,5 +196,6 @@ def load_settings(**overrides: Any) -> Settings:
             raise ValueError(f"the spend cap only knows the prices of {PRICED_MODEL}; set LEAD_AGENT_MODEL to it")
         if not 0 < s.max_usd_per_month <= 100:
             raise ValueError("LEAD_AGENT_MAX_USD_PER_MONTH must be above 0 and at most 100")
+    s.client_config()  # fail at start-up on an unknown or malformed client file
     s.users()  # fail at start-up on a malformed LEAD_AGENT_USERS, not at the first login
     return s
