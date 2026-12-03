@@ -64,7 +64,7 @@ def scrub(text: str, values: Iterable[str]) -> str:
     parts = set()
     for v in values:
         if v:
-            parts.add(v)
+            parts.update({v, json.dumps(v)[1:-1]})  # as is, and as it appears inside a JSON error body
             parts.update(line for line in v.splitlines() if len(line) >= 8)
     for p in sorted(parts, key=len, reverse=True):
         text = text.replace(p, "***")
@@ -140,8 +140,8 @@ def restart_stack() -> bool:
     except (OSError, subprocess.SubprocessError) as e:
         print(f"     docker compose could not run: {type(e).__name__}", flush=True)
         return False
-    if r.returncode != 0:  # compose output has container names and states, no secrets
-        print("     " + "\n     ".join(r.stderr.strip().splitlines()[-5:]), flush=True)
+    if r.returncode != 0:  # its output is not shown: an interpolation error could quote a value from .env
+        print("     see `docker compose --profile n8n logs` for the reason", flush=True)
     return r.returncode == 0
 
 
@@ -217,7 +217,7 @@ class N8n:
                         return r.json() if r.content else {}
                     except ValueError:
                         raise RuntimeError(f"{method} {path}: n8n answered {r.status_code} with no JSON") from None
-                last = f"HTTP {r.status_code}: {r.text[:300]}"
+                last = f"HTTP {r.status_code}: {scrub(r.text, self.hide)[:300]}"  # scrub first, then cut
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break
                 if r.status_code == 429 and r.headers.get("Retry-After", "").isdigit():

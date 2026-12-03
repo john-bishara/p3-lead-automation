@@ -46,7 +46,7 @@ class FakeN8n:
     """Credentials, the two imported workflows, the schema endpoint and Idempotency-Key replay of n8n 3.4.3."""
 
     def __init__(self, existing: list[dict[str, str]] | None = None, fail_first: int = 0,
-                 store_then_503: int = 0, echo_400: bool = False) -> None:
+                 store_then_503: int = 0, echo_400: str = "") -> None:
         self.creds: dict[str, dict[str, Any]] = {c["name"]: dict(c) for c in existing or []}
         self.wfs = {}
         for f in ("lead_automation", "lead_automation_errors"):
@@ -98,7 +98,7 @@ class FakeN8n:
 
     def _post_credential(self, req: httpx.Request, body: dict[str, Any]) -> httpx.Response:
         assert set(body) == {"name", "type", "data"}
-        if self.echo_400:
+        if self.echo_400 in ("any", body["type"]):  # a validation error that quotes the posted data
             return httpx.Response(400, json={"message": f"invalid data: {json.dumps(body['data'])}"})
         key = req.headers.get("Idempotency-Key", "")
         assert 1 <= len(key) <= 128
@@ -178,10 +178,22 @@ def test_full_setup_creates_binds_and_publishes_without_printing_secrets(
 
 def test_an_error_body_that_echoes_the_secrets_is_scrubbed(tmp_path: Path, sa_file: Path,
                                                            capsys: pytest.CaptureFixture[str]) -> None:
-    assert _run(tmp_path, sa_file, FakeN8n(echo_400=True)) == 1
+    assert _run(tmp_path, sa_file, FakeN8n(echo_400="any")) == 1
     out = capsys.readouterr().out
     assert "HTTP 400" in out and "***" in out
     assert not [s for s in ALL_SECRETS if s in out]
+
+
+def test_a_long_secret_across_the_cut_of_an_error_body_is_not_printed_in_part(
+        tmp_path: Path, sa_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lines = [("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/AB" + str(i))[-64:] for i in range(20)]
+    pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----\n"
+    sa_file.write_text(json.dumps({"type": "service_account", "client_email": "bot@proj.example",
+                                   "private_key": pem}), encoding="utf-8")
+    assert _run(tmp_path, sa_file, FakeN8n(echo_400="googleApi")) == 1
+    out = capsys.readouterr().out
+    assert "HTTP 400" in out
+    assert not [line[i:i + 8] for line in lines for i in range(len(line) - 7) if line[i:i + 8] in out]
 
 
 def test_a_lost_answer_after_the_credential_was_stored_does_not_create_a_duplicate(tmp_path: Path,
