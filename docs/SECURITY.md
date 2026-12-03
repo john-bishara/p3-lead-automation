@@ -38,8 +38,9 @@
   the outage switch). The n8n key cannot read leads (403).
 - Failed logins: after 5 wrong passwords for one user name that name is locked for 30 seconds, doubling with each
   further failure up to 15 minutes (HTTP 429 with Retry-After; the password is not checked while locked, even the
-  right one). The count only resets after a correct password or 15 minutes with no failure, so steady guessing ends
-  at about one guess per name per 15 minutes (a test runs 3 hours of guessing on a fake clock). Only one password
+  right one). The count only resets after a correct password or a full day with no failure and no lock, so
+  guessing ends at about one guess per name per 15 minutes, whether the attacker guesses as soon as allowed or
+  waits out each lock (tests run 3 hours of both on a fake clock). Only one password
   check per name runs at a time, and at most 4 in total.
 - Throttle limits: the state is in memory, per API process, so run one worker (N workers would allow N times the
   guesses). It is keyed by user name: it does not slow one password tried across many names (no per-IP limit),

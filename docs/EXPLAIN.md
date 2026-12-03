@@ -172,8 +172,8 @@ The security review of the login found two things that had to be fixed before me
 
 - **Password guessing is slowed down.**
   - Five wrong passwords for one name lock that name for 30 seconds. Each further miss doubles the lock, up to 15
-    minutes. The count only resets after a correct password or 15 quiet minutes.
-  - Guessing as fast as allowed therefore ends at about one guess every 15 minutes.
+    minutes. The count only resets after a correct password or a full day with no failure and no lock.
+  - Guessing therefore ends at about one guess every 15 minutes. Waiting out each lock does not reset the count.
   - While a name is locked the API answers 429 and does not even check the password.
   - Only one check per name runs at a time, so parallel requests cannot sneak in extra guesses when a lock ends.
   - A cap of 4 checks in total stops parallel guessing from tying up the server.
@@ -199,6 +199,8 @@ The security review of the login found two things that had to be fixed before me
 **How it is tested.** `test_auth.py` covers:
 - the lock and its doubling, on a fake clock;
 - three hours of steady guessing, which reaches the 15-minute lock;
+- three hours of bursts that wait out each lock, which also get no more than 20 guesses checked;
+- failures forgiven after a quiet day;
 - one check per name at a time;
 - the 429 even with the right password;
 - no typed name in the audit trail;

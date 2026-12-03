@@ -25,13 +25,14 @@ PBKDF2_ITERATIONS = 200_000
 SESSION_TTL_SECONDS = 8 * 3600
 # The offline demo has one built-in account. load_settings refuses it when a live CRM backend is selected.
 DEMO_USER, DEMO_PASSWORD = "demo", "demo-password-change-me"
-# Login throttling: after MAX_FAILURES wrong passwords for one user name within FAILURE_WINDOW_SECONDS, that name is
-# locked; each further failure doubles the lock, up to MAX_LOCK_SECONDS. At most MAX_CONCURRENT_LOGINS hash at once.
+# Login throttling: after MAX_FAILURES wrong passwords for one user name (since its last success, or since a day
+# without failures), that name is locked; each further failure doubles the lock, up to MAX_LOCK_SECONDS.
+# At most MAX_CONCURRENT_LOGINS password checks run at once.
 MAX_FAILURES = 5
-FAILURE_WINDOW_SECONDS = 15 * 60
 FIRST_LOCK_SECONDS = 30
 MAX_LOCK_SECONDS = 15 * 60
 MAX_CONCURRENT_LOGINS = 4
+FORGIVE_AFTER_SECONDS = 24 * 3600  # failures are forgotten after a day with no failure and no lock
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ class LoginThrottle:
         self._calls += 1
         if self._calls % 1000 == 0:  # forget names with no failure in the last window and no lock
             self._names = {k: v for k, v in self._names.items()
-                           if v.checking or v.locked_until > now or v.last_failure > now - FAILURE_WINDOW_SECONDS}
+                           if v.checking or max(v.last_failure, v.locked_until) > now - FORGIVE_AFTER_SECONDS}
 
     def begin(self, username: str) -> int:
         """Reserve this name for one password check. Returns 0 if the check may run (call end() afterwards), else
@@ -127,7 +128,9 @@ class LoginThrottle:
             if ok:
                 state.failures, state.locked_until = 0, 0.0
                 return
-            if now - state.last_failure > FAILURE_WINDOW_SECONDS:  # a quiet window forgives earlier failures
+            # forgiven only after a long quiet period that starts when the lock ends (longer than any lock, so waiting
+            # out a lock never resets the count)
+            if now - max(state.last_failure, state.locked_until) > FORGIVE_AFTER_SECONDS:
                 state.failures = 0
             state.failures += 1
             state.last_failure = now

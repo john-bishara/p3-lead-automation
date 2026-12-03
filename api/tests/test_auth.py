@@ -153,6 +153,30 @@ def test_steady_guessing_reaches_the_15_minute_lock_and_stays_slow() -> None:
     assert checked <= 20  # 5 free guesses, then the doubling locks, then one guess per 15 minutes
 
 
+def test_waiting_out_the_lock_between_bursts_does_not_reset_the_count() -> None:
+    from lead_agent.auth import MAX_FAILURES, LoginThrottle
+
+    now = [0.0]
+    t = LoginThrottle(clock=lambda: now[0])
+    checked = 0
+    while now[0] < 3 * 3600:  # bursts of 5 guesses, then wait just past the longest lock and the old window
+        for _ in range(MAX_FAILURES):
+            checked += guess(t, "rita") == 0
+        now[0] += 901
+    assert checked <= 20
+
+
+def test_failures_are_forgiven_after_a_quiet_day() -> None:
+    from lead_agent.auth import FORGIVE_AFTER_SECONDS, MAX_FAILURES, LoginThrottle
+
+    now = [0.0]
+    t = LoginThrottle(clock=lambda: now[0])
+    for _ in range(MAX_FAILURES):
+        guess(t, "rita")
+    now[0] += 30 + FORGIVE_AFTER_SECONDS + 1
+    assert guess(t, "rita") == 0 and t.retry_after("rita") == 0  # a fresh count, no lock after one miss
+
+
 def test_only_one_password_check_per_name_runs_at_a_time() -> None:
     from lead_agent.auth import LoginThrottle
 
