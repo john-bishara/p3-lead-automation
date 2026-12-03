@@ -71,7 +71,8 @@ One line per node, then ten interview questions with short answers. Files: `inte
 8. **How do you know the workflow file is good before importing it?**
    `scripts/validate_n8n.py` runs in CI. It fails on placeholder (NoOp) nodes, disabled nodes, missing retries on any
    node that calls out, a missing error workflow, wrong connections and secrets. Tests also run the Code nodes'
-   JavaScript in Node.js. The real import test is in N8N-IMPORT.md and is not done yet.
+   JavaScript in Node.js. Then the real import test: on 2026-12-03 both workflows were imported into n8n and 5 test
+   leads ran against real HubSpot, Sheets, Slack and Gmail test accounts. All 5 passed (N8N-IMPORT.md, "Results").
 
 9. **How would you stop a prompt injection from reaching the CRM?**
    The API fences the message as untrusted data, a rule-based detector flags injection sentences, every extracted
@@ -82,3 +83,26 @@ One line per node, then ten interview questions with short answers. Files: `inte
     HTTPS and a public URL for n8n, a login in front of the review UI, a model provider with a data-processing
     agreement, a persistent and backed-up database, and alerts on the error workflow itself. The list is in
     `docs/DEPLOY.md`.
+
+## Changes after the round-2 review
+
+### Replaying a failed scoring run
+**What was wrong.** If the scoring itself crashed (not a CRM write), the message went to the dead-letter list as
+`pipeline`. Pressing Replay on it gave an error 500, because the replay code expected a CRM record and found only a
+message id.
+
+**What it does now.** Replay of a `pipeline` dead letter loads the stored message and runs the whole pipeline on it
+again, the same way a new message would run. Three safeguards:
+- If the message already has a lead (an earlier replay worked), it is not scored a second time.
+- If the replay fails again, the same dead letter counts one more attempt; no second dead letter is added.
+- A message that came in through n8n stays n8n's to write to the CRM. The replay scores it, but the API does not
+  write it to HubSpot itself.
+A message whose text the retention job has already removed cannot be replayed, and the API says so (404).
+
+**How it is tested.** `api/tests/test_n8n_api.py`: a simulated crash, then Replay creates exactly one hot lead; a
+second Replay changes nothing; a replay that crashes again leaves one open dead letter with 2 attempts.
+
+### Docs that contradicted each other
+Three docs still said the n8n import had not been done, while the README reported it as done on 2026-12-03. They are
+fixed. A test (`test_docs_do_not_contradict_the_n8n_import_result`) now fails CI if a tracked Markdown file says the
+import is not done.

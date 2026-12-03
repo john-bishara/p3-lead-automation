@@ -18,7 +18,7 @@ from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
 from .pipeline import RunResult
-from .runtime import Runtime, build_runtime, ingest, run_pipeline
+from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter, run_pipeline
 from .store import new_id, now_iso
 
 MAX_BODY_BYTES = 256 * 1024
@@ -370,6 +370,10 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
                 return {"ok": True, "target": "n8n", "attempts": 0, "error": "already replayed"}
             return _replay_n8n(rt, dl_id, json.loads(row["payload"]), actor(request))
         try:
+            if row and row["target"] == "pipeline":
+                run = replay_pipeline_dead_letter(rt, dl_id, actor(request))
+                return {"ok": run.status != "failed", "target": "pipeline", "attempts": 1, "lead_id": run.lead_id,
+                        "error": "scoring failed again; see the dead letter" if run.status == "failed" else None}
             res = rt.writer.replay(dl_id, actor(request))
         except KeyError as exc:
             raise HTTPException(404, "dead letter not found") from exc

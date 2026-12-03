@@ -135,16 +135,59 @@ class Pipeline:
                          run_id, actor)
         return self._guarded_run(msg, message_id, idem, run_id, key or message_id, crm_writes)
 
+    def stored_message(self, message_id: str) -> InboundMessage | None:
+        """Rebuild a stored message (None if it is gone or the retention job blanked it)."""
+        row = self.store.one("SELECT * FROM messages WHERE id = ?", (message_id,))
+        if row is None or row["purged"]:
+            return None
+        meta = json.loads(row["meta"] or "{}")
+        return InboundMessage(channel=row["channel"], external_id=row["external_id"], received_at=row["received_at"],
+                              text=row["text"], raw=row["raw"] or "", subject=meta.get("subject"),
+                              sender_name=meta.get("sender_name"), sender_email=meta.get("sender_email"),
+                              sender_phone=meta.get("sender_phone"), form_fields=meta.get("form_fields") or {})
+
+    def replay_failed(self, dead_letter_id: str, actor: str) -> RunResult:
+        """Replay a pipeline dead letter: run the pipeline again on the stored message. A message that already has a
+        lead (an earlier replay worked) is not scored twice."""
+        dl = self.store.one("SELECT * FROM dead_letters WHERE id = ? AND target = 'pipeline'", (dead_letter_id,))
+        if dl is None:
+            raise KeyError(dead_letter_id)
+        payload = json.loads(dl["payload"])
+        message_id = payload["message_id"]
+        lead = self.store.one("SELECT id FROM leads WHERE message_id = ?", (message_id,))
+        if dl["status"] == "replayed" or lead:
+            self.store.update("dead_letters", "id", dead_letter_id, status="replayed", updated_at=now_iso())
+            return RunResult(message_id=message_id, status="duplicate", lead_id=lead["id"] if lead else None)
+        msg = self.stored_message(message_id)
+        if msg is None:
+            raise KeyError(dead_letter_id)
+        idem = self.store.one("SELECT idem_key FROM messages WHERE id = ?", (message_id,))
+        run_id = new_id("run")
+        self.store.audit("dead_letter_replay_requested", {"dead_letter_id": dead_letter_id,
+                                                          "message_id": message_id}, run_id, actor)
+        self.store.update("messages", "id", message_id, status="processing")
+        result = self._guarded_run(msg, message_id, idem["idem_key"] if idem else "", run_id, message_id,
+                                   bool(payload.get("crm_writes", True)), dead_letter_id=dead_letter_id)
+        if result.status != "failed":
+            self.store.update("dead_letters", "id", dead_letter_id, status="replayed", updated_at=now_iso())
+        return result
+
     def _guarded_run(self, msg: InboundMessage, message_id: str, idem: str, run_id: str, key: str,
-                     crm_writes: bool) -> RunResult:
+                     crm_writes: bool, dead_letter_id: str | None = None) -> RunResult:
         try:
             return self._run(msg, message_id, run_id, key, crm_writes)
         except Exception as exc:  # any unexpected failure: dead letter + alert, never a silent drop
             self.store.update("messages", "id", message_id, status="failed")
-            self.store.insert("dead_letters", {
-                "id": new_id("dl"), "lead_id": None, "message_id": message_id, "target": "pipeline",
-                "error": f"{type(exc).__name__}: {exc}"[:500], "attempts": 1, "payload": {"message_id": message_id},
-                "idem_key": idem, "status": "open", "created_at": now_iso(), "updated_at": now_iso()})
+            error = f"{type(exc).__name__}: {exc}"[:500]
+            old = dead_letter_id and self.store.one("SELECT attempts FROM dead_letters WHERE id = ?", (dead_letter_id,))
+            if old:  # a replay failed again: count it on the same dead letter instead of adding a second one
+                self.store.update("dead_letters", "id", dead_letter_id, error=error, attempts=old["attempts"] + 1,
+                                  status="open", updated_at=now_iso())
+            else:
+                self.store.insert("dead_letters", {
+                    "id": new_id("dl"), "lead_id": None, "message_id": message_id, "target": "pipeline",
+                    "error": error, "attempts": 1, "payload": {"message_id": message_id, "crm_writes": crm_writes},
+                    "idem_key": idem, "status": "open", "created_at": now_iso(), "updated_at": now_iso()})
             self.alerts.raise_alert("error", "pipeline_failure", f"processing message {message_id} failed: "
                                                                  f"{type(exc).__name__}")
             self.store.audit("pipeline_failed", {"message_id": message_id, "error": type(exc).__name__}, run_id)

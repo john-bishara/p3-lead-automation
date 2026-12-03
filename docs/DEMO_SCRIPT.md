@@ -11,7 +11,8 @@ the dead letter and the replay.
 Recorded with `scripts/record_demo.py` against the offline demo (`scripts/demo_local.py`, fresh data folder):
 recorded model answers, mock HubSpot, CSV sheet. The overlay (cursor, ripples, spotlights, captions, cards) is
 `scripts/demo/overlay.js`, injected only by the recording script; the app never loads it. The n8n workflows are not
-in the video: they have not been imported and tested yet (docs/N8N-IMPORT.md).
+in the video: it was recorded before the n8n import test of 2026-12-03, whose results are in docs/N8N-IMPORT.md.
+A re-recording on the real n8n, HubSpot and Slack accounts needs John's accounts and is not done.
 
 ## Timeline, captions and voice-over
 
