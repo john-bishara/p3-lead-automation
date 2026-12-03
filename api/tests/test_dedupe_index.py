@@ -31,17 +31,17 @@ def all_earlier(store: Store) -> list[dict[str, object]]:
 def test_the_indexed_candidates_give_the_same_match_as_comparing_with_everything(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
     stored = [
-        {"name": "Anna Schmidt", "company": "Solar GmbH", "email": "anna@example.de", "phone": None},
+        {"name": "Anna Schmidt", "company": "Solar GmbH", "email": "anna@example.com", "phone": None},
         {"name": "Anna Schmidt", "company": None, "email": None, "phone": "+4917012345"},
-        {"name": "Ben Ott", "company": "Ott AG", "email": "ben@example.de", "phone": "+4930111"},
+        {"name": "Ben Ott", "company": "Ott AG", "email": "ben@example.com", "phone": "+4930111"},
         {"name": "Cara", "company": None, "email": None, "phone": None},
     ]
     for i, f in enumerate(stored):
         store.insert("leads", lead(i, **f))
     probes = [
-        LeadFields(email="anna@example.de"), LeadFields(phone="+4930111"), LeadFields(name="Anna  Schmidt"),
+        LeadFields(email="anna@example.com"), LeadFields(phone="+4930111"), LeadFields(name="Anna  Schmidt"),
         LeadFields(name="anna schmidt", company="Solar"), LeadFields(name="Ben Ott", company="Ott"),
-        LeadFields(name="Cara"), LeadFields(name="Dora Neu", email="dora@example.de"), LeadFields(),
+        LeadFields(name="Cara"), LeadFields(name="Dora Neu", email="dora@example.com"), LeadFields(),
     ]
     for probe in probes:
         assert find_match(probe, candidates(store, probe)) == find_match(probe, all_earlier(store)), probe
@@ -49,14 +49,14 @@ def test_the_indexed_candidates_give_the_same_match_as_comparing_with_everything
 
 def test_the_lookup_uses_the_indexes_and_purged_leads_no_longer_match(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
-    store.insert("leads", lead(1, name="Anna Schmidt", email="anna@example.de"))
+    store.insert("leads", lead(1, name="Anna Schmidt", email="anna@example.com"))
     for col in LEAD_MATCH_COLUMNS:
         sql = f"EXPLAIN QUERY PLAN SELECT id FROM leads WHERE {col} = 'x'"
         plan = " ".join(str(r["detail"]) for r in store.query(sql))
         assert f"leads_{col}" in plan, plan
-    assert candidates(store, LeadFields(email="anna@example.de"))
+    assert candidates(store, LeadFields(email="anna@example.com"))
     store.purge_older_than(30, now=datetime(2027, 6, 1, tzinfo=UTC))  # the lead's fields are blanked ...
-    assert candidates(store, LeadFields(email="anna@example.de")) == []  # ... and so are its match keys
+    assert candidates(store, LeadFields(email="anna@example.com")) == []  # ... and so are its match keys
 
 
 def test_an_old_database_gets_the_keys_filled_in_once(tmp_path: Path) -> None:
@@ -67,9 +67,9 @@ def test_an_old_database_gets_the_keys_filled_in_once(tmp_path: Path) -> None:
                 "reasons TEXT, confidence REAL, issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL)")
     con.execute("INSERT INTO leads (id, message_id, run_id, fields, crm_status, created_at) VALUES "
                 "('l1', 'm1', 'r', ?, 'pending', '2026-01-01')",
-                (json.dumps({"name": "Anna Schmidt", "email": "Anna@Example.de"}),))
+                (json.dumps({"name": "Anna Schmidt", "email": "Anna@Example.com"}),))
     con.commit()
     con.close()
     store = Store(path)
     row = store.one("SELECT match_email, match_name FROM leads WHERE id = 'l1'")
-    assert row == {"match_email": "anna@example.de", "match_name": "anna schmidt"}
+    assert row == {"match_email": "anna@example.com", "match_name": "anna schmidt"}
