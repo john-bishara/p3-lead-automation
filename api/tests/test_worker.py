@@ -173,7 +173,7 @@ def test_background_mode_retries_a_failed_redelivery_like_inline_mode(brt: Runti
     assert run_once(brt)
     assert brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"] == "failed"
     assert brt.pipeline.accept(form(13)).status == "queued"
-    assert brt.store.one("SELECT status FROM jobs")["status"] == "queued"
+    assert brt.store.one("SELECT status, attempts FROM jobs") == {"status": "queued", "attempts": 0}
 
 
 def test_giving_up_writes_the_dead_letter_with_the_job_and_keeps_a_stored_leads_status(brt: Runtime) -> None:
@@ -185,3 +185,13 @@ def test_giving_up_writes_the_dead_letter_with_the_job_and_keeps_a_stored_leads_
     assert run_once(brt)
     assert brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"] == status
     assert brt.store.one("SELECT COUNT(*) AS n FROM dead_letters WHERE message_id = ?", (message_id,))["n"] == 1
+
+
+def test_a_worker_that_finishes_an_interrupted_replay_closes_its_dead_letter(brt: Runtime) -> None:
+    message_id = brt.pipeline.accept(form(15)).message_id
+    with brt.store.tx() as c:
+        c.execute("INSERT INTO dead_letters (id, lead_id, message_id, target, error, attempts, payload, idem_key, "
+                  "status, created_at, updated_at) VALUES ('dl-x', NULL, ?, 'pipeline', 'e', 1, '{}', 'k', "
+                  "'replaying', ?, ?)", (message_id, now_iso(), now_iso()))
+    assert run_once(brt)
+    assert brt.store.one("SELECT status FROM dead_letters WHERE id = 'dl-x'")["status"] == "replayed"

@@ -151,8 +151,8 @@ class Pipeline:
             # as in ingest(): an earlier attempt failed before a lead existed, so the redelivery runs it again
             with self.store.tx() as c:
                 c.execute("UPDATE messages SET status = 'queued' WHERE id = ?", (dup["id"],))
-                c.execute("UPDATE jobs SET status = 'queued', lease_until = NULL, updated_at = ? WHERE message_id = ?",
-                          (now_iso(), dup["id"]))
+                c.execute("UPDATE jobs SET status = 'queued', attempts = 0, lease_until = NULL, updated_at = ? "
+                          "WHERE message_id = ?", (now_iso(), dup["id"]))  # a fresh start, as in inline mode
             self.store.audit("failed_message_retried", {"message_id": dup["id"]}, actor=actor)
             return RunResult(message_id=dup["id"], status="queued")
         if dup:
