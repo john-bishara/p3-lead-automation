@@ -144,8 +144,9 @@ def build_server(tools: LeadTools) -> MCPServer:
 
     @server.tool(annotations=_GATED)
     def approve_draft(draft_id: str, approval_token: str) -> dict[str, Any]:
-        """Approve a pending draft into the outbox (nothing is sent). Requires the single-use token a person got by
-        clicking Approve in the review UI; without it the call is refused."""
+        """Approve a pending draft: queues it and its follow-ups for the mailer (mock outbox unless Gmail is on).
+        Requires the single-use token a person got by clicking Approve in the review UI; without it the call is
+        refused."""
         return tools.approve_draft(draft_id, approval_token)
 
     return server

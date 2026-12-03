@@ -101,8 +101,8 @@ def record(out: Path) -> None:
         # The recorder needs a moment to settle (its first frames come at the wrong size); those frames are cut
         # in post-processing (see docs/DEMO_SCRIPT.md), so show the intro card already during the warm-up.
         d.card("Lead Desk: inbound lead automation",
-               "Leads from web form, email and WhatsApp are checked, scored and routed. Nothing is sent and "
-               "nothing gets lost without a person seeing it.", url="Synthetic demo data · offline mode")
+               "Leads from web form, email and WhatsApp are checked, scored and routed. Nothing is sent without "
+               "a person's approval, and nothing gets lost without a person seeing it.", url="Synthetic demo data · offline mode")
         time.sleep(2.0 + 4.0)
         d.card("")
 
@@ -134,12 +134,12 @@ def record(out: Path) -> None:
 
         d.caption(4, "A person approves the reply for a hot lead (signed, single-use token)")
         d.tab("Reply drafts")
-        draft = page.locator("main li").filter(has=page.get_by_role("button", name="Approve to outbox")).first
+        draft = page.locator("main li").filter(has=page.get_by_role("button", name="Approve reply + follow-ups")).first
         d.highlight(draft.locator("pre").first, "Draft written by the model, checked by code", hold=2.2)
-        d.click(draft.get_by_role("button", name="Approve to outbox"), "Approve")
+        d.click(draft.get_by_role("button", name="Approve reply + follow-ups"), "Approve")
         notice = page.get_by_role("status")
         notice.wait_for()
-        d.highlight(notice, "Written to the outbox. Nothing was sent.", hold=2.6)
+        d.highlight(notice, "Reply and follow-ups queued for the mock outbox. Nothing was sent.", hold=2.6)
         d.clear()
 
         d.caption(5, "Now the CRM goes down: HubSpot answers 503")

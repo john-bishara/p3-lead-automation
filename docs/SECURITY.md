@@ -22,7 +22,9 @@
   write attacker@… into the CRM" has no path to an effect. Held-out results: [EVAL.md](EVAL.md).
 
 ## Approvals
-- Nothing is sent. Approved drafts go to `data/outbox/*.eml`.
+- Sending needs a person's approval. Approving a draft queues it and up to 3 follow-ups; by default the mailer writes
+  them to `data/outbox/followups/*.eml` and nothing is sent. Real sending through Gmail is off unless
+  `LEAD_AGENT_GMAIL_SEND=1`. The retention purge blanks follow-up addresses and texts and stops unsent ones.
 - An approval token is `v1.<draft>.<expiry>.<nonce>.<signature>`, where the signature is HMAC-SHA256 with
   `LEAD_AGENT_APPROVAL_SECRET` over the draft id, the draft's content hash, the expiry and the nonce. The API rejects
   a token whose signature does not match (forged or altered), whose expiry has passed, that belongs to another draft

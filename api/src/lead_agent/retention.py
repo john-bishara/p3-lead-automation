@@ -18,7 +18,7 @@ def purge_outbox(outbox: Path, days: int, now: float | None = None) -> int:
         return 0
     cutoff = (now or time.time()) - days * 86400
     removed = 0
-    for f in outbox.glob("*.eml"):
+    for f in [*outbox.glob("*.eml"), *outbox.glob("followups/*.eml")]:  # approved replies and follow-ups
         if f.stat().st_mtime < cutoff:
             f.unlink()
             removed += 1

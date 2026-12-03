@@ -127,6 +127,9 @@ What it does not have that they do:
 - Approved replies and follow-ups are written to a folder, not sent, unless real Gmail is switched on; that switch
   has not been tried with a real account. A follow-up whose send result is unknown (timeout) is never re-sent:
   a person checks the mailbox. The booking link is a placeholder, not a real calendar.
+- The reviewer sees and approves the reply text. The follow-up texts are fixed templates from the client config,
+  approved as a set when the config is written; they are not shown on the draft card before approval (they are
+  listed in the answer and at `GET /api/leads/{id}/followups` afterwards).
 
 ## More
 [Architecture](ARCHITECTURE.md) · [n8n import and test](docs/N8N-IMPORT.md) · [n8n nodes and interview Q&A](docs/EXPLAIN.md) ·

@@ -20,7 +20,6 @@ from lead_agent.followup import (
     load_plan,
     plan_rows,
     send_due,
-    stop_for_contact,
 )
 from lead_agent.runtime import Runtime
 
@@ -98,8 +97,37 @@ def test_rejected_drafts_and_leads_without_email_get_no_mails(client: Any, rt: R
     assert plan_rows(PLAN, draft, {"id": "lead_1", "fields": '{"phone": "+4915155501111"}'}) == []
 
 
-def test_stopping_needs_an_address() -> None:
-    assert stop_for_contact(None, None, "x") == 0  # type: ignore[arg-type]
+SPAM_TEXT = ("Page 1 on Google guaranteed! Free audit, SEO packages, guest post and backlinks. "
+             "Unsubscribe anytime.")
+
+
+def scheduled(rt: Runtime) -> int:
+    return int(rt.store.one("SELECT COUNT(*) AS n FROM followups WHERE status = 'scheduled'")["n"])  # type: ignore[index]
+
+
+def test_spam_from_the_same_address_does_not_stop_followups(client: Any, rt: Runtime) -> None:
+    approve_hot_lead(client)
+    out = client.post("/api/webhooks/form", json={**HOT_FORM, "name": "SEO", "message": SPAM_TEXT}).json()
+    assert out["status"] == "junk"
+    assert scheduled(rt) == 4
+
+
+def test_a_reply_scored_through_the_n8n_path_stops_followups(client: Any, rt: Runtime) -> None:
+    approve_hot_lead(client)
+    res = client.post("/api/score", json={"channel": "form", "form": {**HOT_FORM, "message": "Dienstag 10 Uhr passt."}},
+                      headers={"Authorization": f"Bearer {rt.settings.reviewer_key}"})
+    assert res.status_code == 200
+    assert scheduled(rt) == 1  # only the approved reply itself is left
+
+
+def test_the_retention_purge_stops_and_blanks_followups(client: Any, rt: Runtime) -> None:
+    approve_hot_lead(client)
+    later = datetime.now(UTC) + timedelta(days=rt.settings.retention_days + 1)
+    rt.store.purge_older_than(rt.settings.retention_days, now=later)
+    rows = rt.store.query("SELECT status, to_addr, body FROM followups")
+    assert all(r["to_addr"] == "" and r["body"] == "[purged]" for r in rows)
+    assert scheduled(rt) == 0
+    assert send_due(rt.store, OutboxMailer(rt.settings.outbox_dir / "f", "a@x.example"), Alerts(), now=later) == []
 
 
 def test_gmail_is_off_by_default_and_needs_a_token_and_sender_when_on(monkeypatch: pytest.MonkeyPatch,

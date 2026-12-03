@@ -170,6 +170,10 @@ class Store:
                             "ELSE json_object('crm_writer', json_extract(meta, '$.crm_writer')) END "
                             "WHERE created_at < ? AND purged = 0", (cutoff,))
             c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
+            # follow-ups: an erased lead is never mailed again, and its address and texts go too
+            c.execute("UPDATE followups SET status = CASE WHEN status = 'scheduled' THEN 'stopped' ELSE status END, "
+                      "stop_reason = CASE WHEN status = 'scheduled' THEN 'personal data purged' ELSE stop_reason END, "
+                      "to_addr = '', subject = '[purged]', body = '[purged]' WHERE created_at < ?", (cutoff,))
             c.execute("UPDATE leads SET fields = '{}', match_email = NULL, match_phone = NULL, match_name = NULL "
                       "WHERE created_at < ?", (cutoff,))
             # closed dead letters no longer need their payload; open ones stay replayable until a person acts
