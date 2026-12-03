@@ -44,3 +44,11 @@ ffmpeg -ss 42.4 -t 24.5 -i demo.webm -vf "fps=4,scale=880:-1:flags=lanczos,split
 ```
 `-ss 0.6` cuts the recorder's first frames, which come at the wrong size. `demo.steps.json` (written next to the
 recording) gives each step's start time, used to pick the GIF window.
+
+## Short cut for a freelance profile (`docs/demo/upwork-demo.mp4`)
+44 s, 1280x720, silent with captions: leads arrive, the AI scores a hot lead and explains why, the CRM record is
+written (HubSpot and the sheet are the built-in stand-ins, said on screen), a prompt injection goes to review, a
+person approves the reply and its follow-ups (mock outbox, nothing emailed), then the held-out results card (the
+README numbers). Recorded with `scripts/record_upwork_demo.py` on a fresh offline demo; the encode command is in
+the script. It does not show real HubSpot, Sheets or Slack screens: that recording needs John's accounts.
+
