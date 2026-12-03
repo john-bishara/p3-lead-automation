@@ -40,6 +40,7 @@ class RunResult:
     extraction: Extraction | None = None
     match_target: str | None = None
     est_cost_usd: float = 0.0
+    handoff_dead_letter_id: str | None = None  # set when the lead still has to be handed to n8n (runtime sends it)
     draft_text: str = ""
     tier_reasons: list[str] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)  # all model calls of this run: extraction + reply draft
@@ -117,7 +118,13 @@ class Pipeline:
             self.store.update("messages", "id", dup["id"], status="processing")
             run_id = new_id("run")
             self.store.audit("failed_message_retried", {"message_id": dup["id"]}, run_id, actor)
-            return self._guarded_run(msg, dup["id"], idem, run_id, key or dup["id"], crm_writes)
+            open_dl = self.store.one("SELECT id FROM dead_letters WHERE message_id = ? AND target = 'pipeline' "
+                                     "AND status = 'open' ORDER BY rowid DESC LIMIT 1", (dup["id"],))
+            dl_id = open_dl["id"] if open_dl else None
+            result = self._guarded_run(msg, dup["id"], idem, run_id, key or dup["id"], crm_writes, dead_letter_id=dl_id)
+            if dl_id and result.status != "failed":  # the retry worked: its dead letter is done
+                self.store.update("dead_letters", "id", dl_id, status="replayed", updated_at=now_iso())
+            return result
         if dup:
             self.store.audit("duplicate_delivery_ignored", {"channel": msg.channel, "message_id": dup["id"]},
                              actor=actor)
@@ -147,29 +154,61 @@ class Pipeline:
                               sender_name=meta.get("sender_name"), sender_email=meta.get("sender_email"),
                               sender_phone=meta.get("sender_phone"), form_fields=meta.get("form_fields") or {})
 
+    def crm_writer_of(self, message_id: str) -> str | None:
+        """Who writes this message's lead to the CRM: "api" or "n8n" (None for messages stored before this was kept)."""
+        row = self.store.one("SELECT meta FROM messages WHERE id = ?", (message_id,))
+        writer = json.loads(row["meta"] or "{}").get("crm_writer") if row else None
+        return writer if writer in ("api", "n8n") else None
+
+    def queue_n8n_handoff(self, message_id: str, lead_id: str, reason: str) -> str:
+        """Write the hand-off to n8n as an open dead letter BEFORE it is sent, so a crash cannot lose it; the runtime
+        sends it and removes it once n8n has it. The payload is the original input as a replay envelope."""
+        row = self.store.one("SELECT channel, raw FROM messages WHERE id = ?", (message_id,))
+        if row is None or not row["raw"]:
+            raise ValueError("the original message was removed by the retention job; it cannot be sent to n8n")
+        payload = ({"channel": "form", "form": json.loads(row["raw"]), "replay": True} if row["channel"] == "form"
+                   else {"channel": "email", "raw_email": row["raw"], "replay": True})
+        dl_id = new_id("dl")
+        self.store.insert("dead_letters", {
+            "id": dl_id, "lead_id": lead_id, "message_id": message_id, "target": f"n8n: {reason}",
+            "error": "not yet handed to n8n", "attempts": 0, "payload": payload,
+            "idem_key": f"n8n-handoff:{reason}:{lead_id}", "status": "open",
+            "created_at": now_iso(), "updated_at": now_iso()})
+        return dl_id
+
     def replay_failed(self, dead_letter_id: str, actor: str) -> RunResult:
         """Replay a pipeline dead letter: run the pipeline again on the stored message. A message that already has a
-        lead (an earlier replay worked) is not scored twice."""
+        lead (an earlier replay worked) is not scored twice. A lead that came in through n8n is queued for n8n."""
         dl = self.store.one("SELECT * FROM dead_letters WHERE id = ? AND target = 'pipeline'", (dead_letter_id,))
         if dl is None:
             raise KeyError(dead_letter_id)
-        payload = json.loads(dl["payload"])
-        message_id = payload["message_id"]
+        payload = json.loads(dl["payload"] or "{}")
+        message_id = payload.get("message_id") or dl["message_id"]
         lead = self.store.one("SELECT id FROM leads WHERE message_id = ?", (message_id,))
         if dl["status"] == "replayed" or lead:
             self.store.update("dead_letters", "id", dead_letter_id, status="replayed", updated_at=now_iso())
             return RunResult(message_id=message_id, status="duplicate", lead_id=lead["id"] if lead else None)
         msg = self.stored_message(message_id)
         if msg is None:
-            raise KeyError(dead_letter_id)
+            raise ValueError("the message was removed by the retention job; there is nothing left to replay")
+        writer = self.crm_writer_of(message_id) or {True: "api", False: "n8n"}.get(payload.get("crm_writes"))
+        if writer is None:
+            raise ValueError("cannot tell whether n8n or the API writes this lead; re-send it through n8n instead")
+        with self.store.tx() as c:  # claim it, so a double click cannot score the message twice
+            claimed = c.execute("UPDATE dead_letters SET status = 'replaying', updated_at = ? "
+                                "WHERE id = ? AND status = 'open'", (now_iso(), dead_letter_id)).rowcount
+        if not claimed:
+            raise ValueError("this dead letter is already being replayed")
         idem = self.store.one("SELECT idem_key FROM messages WHERE id = ?", (message_id,))
         run_id = new_id("run")
         self.store.audit("dead_letter_replay_requested", {"dead_letter_id": dead_letter_id,
                                                           "message_id": message_id}, run_id, actor)
         self.store.update("messages", "id", message_id, status="processing")
         result = self._guarded_run(msg, message_id, idem["idem_key"] if idem else "", run_id, message_id,
-                                   bool(payload.get("crm_writes", True)), dead_letter_id=dead_letter_id)
+                                   writer == "api", dead_letter_id=dead_letter_id)
         if result.status != "failed":
+            if writer == "n8n" and result.lead_id and result.status != "junk":
+                result.handoff_dead_letter_id = self.queue_n8n_handoff(message_id, result.lead_id, "pipeline replay")
             self.store.update("dead_letters", "id", dead_letter_id, status="replayed", updated_at=now_iso())
         return result
 
@@ -320,14 +359,16 @@ class Pipeline:
             tier, reasons = qualify(fields, self.rules)
             self.store.update("leads", "id", lead["id"], fields=fields.model_dump(), tier=tier, reasons=reasons,
                               intent="sales_inquiry")
-            if json.loads(msg["meta"] or "{}").get("crm_writer") == "n8n":
-                # n8n is the only writer for leads that came in through it: hand the lead back to the n8n webhook
+            writer = self.crm_writer_of(item["message_id"])
+            if writer is None:
+                raise ValueError("cannot tell whether n8n or the API writes this lead; it was stored before that was "
+                                 "recorded, or its message was purged")
+            if writer == "n8n":
+                # n8n is the only writer for leads that came in through it: queue the hand-off to the n8n webhook
                 # (the caller sends it). n8n re-scores it as a replay and gets the corrected fields and the tier.
                 self.store.update("leads", "id", lead["id"], crm_status="handed back to n8n after review")
                 out["crm"] = {"written_by": "n8n", "handed_off": None}
-                out["n8n_payload"] = ({"channel": "form", "form": json.loads(msg["raw"]), "replay": True}
-                                      if msg["channel"] == "form" else
-                                      {"channel": "email", "raw_email": msg["raw"], "replay": True})
+                out["n8n_dead_letter_id"] = self.queue_n8n_handoff(item["message_id"], lead["id"], "review hand-off")
             else:
                 out["crm"] = self._write_crm(lead["id"], fields, tier, reasons, msg["channel"], msg["received_at"],
                                              lead["contact_match"], None, item["message_id"])

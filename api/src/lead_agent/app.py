@@ -372,9 +372,15 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         try:
             if row and row["target"] == "pipeline":
                 run = replay_pipeline_dead_letter(rt, dl_id, actor(request))
-                return {"ok": run.status != "failed", "target": "pipeline", "attempts": 1, "lead_id": run.lead_id,
-                        "error": "scoring failed again; see the dead letter" if run.status == "failed" else None}
+                handoff_open = bool(run.handoff_dead_letter_id and rt.store.one(
+                    "SELECT 1 FROM dead_letters WHERE id = ?", (run.handoff_dead_letter_id,)))
+                error = ("scoring failed again; see the dead letter" if run.status == "failed" else
+                         "scored, but n8n could not be reached: see the new n8n dead letter" if handoff_open else None)
+                return {"ok": error is None, "target": "pipeline", "attempts": 1, "lead_id": run.lead_id,
+                        "handed_to_n8n": bool(run.handoff_dead_letter_id) and not handoff_open, "error": error}
             res = rt.writer.replay(dl_id, actor(request))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, "dead letter not found") from exc
         return {"ok": res.ok, "target": res.target, "attempts": res.attempts, "error": res.error}

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS leads (
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL, run_id TEXT NOT NULL, contact_match TEXT, match_method TEXT,
   fields TEXT NOT NULL, intent TEXT, language TEXT, tier TEXT, reasons TEXT, confidence REAL,
   issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_message ON leads(message_id);
 CREATE TABLE IF NOT EXISTS contacts (
   id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
   origin_message_id TEXT, created_at TEXT NOT NULL);
@@ -115,7 +116,10 @@ class Store:
         trail and aggregate run metrics stay). Returns the number of messages purged."""
         cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat(timespec="seconds")
         with self.tx() as c:
-            cur = c.execute("UPDATE messages SET raw = '', text = '', meta = '{}', purged = 1 "
+            cur = c.execute("UPDATE messages SET raw = '', text = '', purged = 1, "
+                            # keep who writes the lead (not personal data), so n8n stays its only writer
+                            "meta = CASE WHEN json_extract(meta, '$.crm_writer') IS NULL THEN '{}' "
+                            "ELSE json_object('crm_writer', json_extract(meta, '$.crm_writer')) END "
                             "WHERE created_at < ? AND purged = 0", (cutoff,))
             c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
             c.execute("UPDATE leads SET fields = '{}' WHERE created_at < ?", (cutoff,))
