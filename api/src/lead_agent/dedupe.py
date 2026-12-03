@@ -23,6 +23,18 @@ def norm_company(value: str | None) -> str:
     return " ".join(_LEGAL.sub(" ", norm_name(value)).split())
 
 
+# Indexed columns on the leads table, so a new message is compared only with earlier leads that share an email,
+# a phone number or a full name, not with every lead ever stored (that made ingest O(N) per message, O(N^2) overall).
+LEAD_MATCH_COLUMNS = ("match_email", "match_phone", "match_name")
+
+
+def match_keys(fields: dict[str, Any]) -> dict[str, str | None]:
+    """The values find_match compares, in the form it compares them."""
+    email, phone, name = fields.get("email"), fields.get("phone"), norm_name(fields.get("name"))
+    return {"match_email": str(email).lower() if email else None, "match_phone": phone or None,
+            "match_name": name if len(name.split()) >= 2 else None}
+
+
 @dataclass
 class Match:
     target: str | None  # contact id ("C-001") or earlier message id
