@@ -14,12 +14,13 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from .auth import Principal, issue_session, read_session, verify_password
+from .auth import DUMMY_HASH, LoginThrottle, Principal, issue_session, read_session, verify_password
 from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_payload, verify_signature
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
 from .pipeline import RunResult
+from .reliability import Pseudonymizer
 from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter, resolve_review, run_pipeline
 from .store import new_id, now_iso
 
@@ -27,7 +28,7 @@ MAX_BODY_BYTES = 256 * 1024
 
 # Who may call what. Everything under /api that is not listed needs a signed-in person (reviewer or admin).
 PUBLIC = {("GET", "/api/health"), ("POST", "/api/webhooks/form"), ("GET", "/api/webhooks/whatsapp"),
-          ("POST", "/api/webhooks/whatsapp"), ("POST", "/api/login")}
+          ("POST", "/api/webhooks/whatsapp"), ("POST", "/api/login")}  # (logout needs the session it ends)
 SERVICE_ONLY = {("POST", "/api/score"), ("POST", "/api/dead-letters/n8n")}  # n8n, with the reviewer key
 PERSON_OR_SERVICE = re.compile(r"^/api/drafts/[A-Za-z0-9_-]{1,80}/(approval-token|approve)$")  # n8n's approval path
 ADMIN_ONLY = {("POST", "/api/demo/load"), ("POST", "/api/demo/crm-outage")}
@@ -110,9 +111,13 @@ def _pct(values: list[int], q: float) -> int | None:
 def create_app(settings: Settings | None = None, runtime: Runtime | None = None) -> FastAPI:
     settings = settings or load_settings()
     rt = runtime or build_runtime(settings)
-    app = FastAPI(title="Inbound Lead & Inbox Automation Agent", version="0.1.0")
+    # no /docs, /redoc or /openapi.json: the route list is not published (the code is the documentation)
+    app = FastAPI(title="Inbound Lead & Inbox Automation Agent", version="0.1.0",
+                  docs_url=None, redoc_url=None, openapi_url=None)
     app.state.rt = rt
     users = settings.users()
+    throttle = LoginThrottle()
+    pseudo = Pseudonymizer(settings.pseudonym_salt)
 
     def principal_of(request: Request) -> Principal | None:
         sent = request.headers.get("authorization", "")
@@ -127,18 +132,19 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         key = (request.method, request.url.path)
         if key in PUBLIC or not request.url.path.startswith("/api/"):
             return None
-        if who is None:
-            rt.store.audit("unauthenticated_request_refused", {"path": request.url.path[:100]})
+        if who is None:  # not audited: anyone can send these, and one row each would let them flood the trail
             return JSONResponse({"detail": "sign in first"}, status_code=401)
         if key in SERVICE_ONLY:
             return None if not who.is_person else JSONResponse({"detail": "service key required"}, status_code=401)
         if PERSON_OR_SERVICE.match(request.url.path):
             return None
-        if not who.is_person:
-            return JSONResponse({"detail": "this endpoint is for signed-in people"}, status_code=403)
-        if key in ADMIN_ONLY and who.role != "admin":
-            return JSONResponse({"detail": "admin only"}, status_code=403)
-        return None
+        why = ("this endpoint is for signed-in people" if not who.is_person
+               else "admin only" if key in ADMIN_ONLY and who.role != "admin" else None)
+        if why is None:
+            return None
+        # a known caller trying something outside its role is worth a row
+        rt.store.audit("forbidden_request_refused", {"path": request.url.path[:100], "role": who.role}, actor=who.name)
+        return JSONResponse({"detail": why}, status_code=403)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
@@ -176,17 +182,37 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
 
     # ------------------------------------------------------------------------------------------- login
     @app.post("/api/login")
-    def login(body: LoginBody) -> dict[str, Any]:
-        user = users.get(body.username)
-        # verify against a dummy hash for an unknown name too, so the timing does not reveal which names exist
-        ok = verify_password(body.password, user.password_hash if user else next(iter(users.values())).password_hash)
+    def login(body: LoginBody) -> JSONResponse:
+        who = pseudo(body.username) or "?"  # the audit row never holds a typed name (it may be a mistyped password)
+        wait = throttle.retry_after(body.username)
+        if wait:
+            rt.store.audit("login_throttled", {"username": who, "retry_after_s": wait})
+            return JSONResponse({"detail": "too many failed sign-ins, try again later"}, status_code=429,
+                                headers={"Retry-After": str(wait)})
+        if not throttle.acquire():
+            rt.store.audit("login_throttled", {"username": who, "reason": "too many sign-ins at once"})
+            return JSONResponse({"detail": "too many sign-ins at once, try again"}, status_code=429,
+                                headers={"Retry-After": "1"})
+        try:
+            user = users.get(body.username)
+            ok = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
+        finally:
+            throttle.release()
         if not (user and ok):
-            rt.store.audit("login_failed", {"username": body.username[:60]})
-            raise HTTPException(401, "wrong user name or password")
+            throttle.failed(body.username)
+            rt.store.audit("login_failed", {"username": who})
+            return JSONResponse({"detail": "wrong user name or password"}, status_code=401)
+        throttle.succeeded(body.username)
         token, exp = issue_session(settings.approval_secret, user)
         rt.store.audit("login", {"role": user.role}, actor=user.name)
-        return {"token": token, "user": user.name, "role": user.role,
-                "expires_at": datetime.fromtimestamp(exp, UTC).isoformat(timespec="seconds")}
+        return JSONResponse({"token": token, "user": user.name, "role": user.role,
+                             "expires_at": datetime.fromtimestamp(exp, UTC).isoformat(timespec="seconds")})
+
+    @app.post("/api/logout")
+    def logout(request: Request) -> dict[str, Any]:
+        """The session token is stateless and simply expires; this records that the person signed out."""
+        rt.store.audit("logout", {}, actor=actor(request))
+        return {"ok": True}
 
     @app.get("/api/me")
     def me(request: Request) -> dict[str, Any]:

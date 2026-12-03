@@ -1,7 +1,7 @@
 // Sign in: the user name and password go to the API; the session token it returns is stored in an httpOnly,
 // SameSite=Strict cookie and never handed to the page's script.
 import { NextRequest, NextResponse } from "next/server";
-import { ALLOWED_HOSTS, SESSION_COOKIE, postRefusal } from "@/lib/proxy-guard";
+import { ALLOWED_HOSTS, SESSION_COOKIE, postRefusal, wantsSecureCookie } from "@/lib/proxy-guard";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!ALLOWED_HOSTS.has(req.headers.get("host") ?? "")) return NextResponse.json({ detail: "invalid host header" }, { status: 400 });
@@ -24,12 +24,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ detail: "API unreachable" }, { status: 502 });
   }
   const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) return NextResponse.json({ detail: data.detail ?? "sign-in failed" }, { status: upstream.status });
+  if (!upstream.ok) {
+    const headers: Record<string, string> = {};
+    const retry = upstream.headers.get("retry-after");
+    if (retry) headers["retry-after"] = retry;
+    return NextResponse.json({ detail: data.detail ?? "sign-in failed" }, { status: upstream.status, headers });
+  }
   const res = NextResponse.json({ user: data.user, role: data.role });
   res.cookies.set(SESSION_COOKIE, data.token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: req.nextUrl.protocol === "https:",
+    secure: wantsSecureCookie(req.nextUrl.protocol, req.headers.get("x-forwarded-proto")),
     path: "/",
     expires: new Date(data.expires_at),
   });

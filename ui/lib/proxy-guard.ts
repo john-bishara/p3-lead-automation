@@ -25,3 +25,9 @@ export function postRefusal(headers: { origin: string | null; site: string | nul
   if (!headers.contentType.startsWith("application/json")) return "content-type must be application/json";
   return null;
 }
+
+// The session cookie gets the Secure flag when the browser reached us over HTTPS, also behind a TLS proxy that
+// forwards plain HTTP (it says so in x-forwarded-proto). A caller who fakes the header only breaks its own cookie.
+export function wantsSecureCookie(protocol: string, forwardedProto: string | null): boolean {
+  return protocol === "https:" || (forwardedProto ?? "").split(",")[0].trim().toLowerCase() === "https";
+}

@@ -145,9 +145,10 @@ def load_settings(**overrides: Any) -> Settings:
     s = replace(s, **overrides) if overrides else s
     live = s.hubspot_backend == "live" or s.sheets_backend == "live"
     demo = s.approval_secret == Settings.approval_secret or s.reviewer_key == Settings.reviewer_key
-    if live and demo:
-        raise ValueError("a live CRM backend is selected: set your own LEAD_AGENT_APPROVAL_SECRET and "
-                         "LEAD_AGENT_REVIEWER_KEY (the demo values are public)")
+    if (live or s.users_spec) and demo:
+        why = "a live CRM backend is selected" if live else "LEAD_AGENT_USERS is set"
+        raise ValueError(f"{why}: set your own LEAD_AGENT_APPROVAL_SECRET and LEAD_AGENT_REVIEWER_KEY "
+                         "(the demo values are public, so anyone could forge a session or call as n8n)")
     if live and not s.users_spec:
         raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
     s.users()  # fail at start-up on a malformed LEAD_AGENT_USERS, not at the first login

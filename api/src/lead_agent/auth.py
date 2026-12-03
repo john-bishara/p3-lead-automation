@@ -15,14 +15,23 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 ROLES = ("reviewer", "admin")
 PBKDF2_ITERATIONS = 200_000
 SESSION_TTL_SECONDS = 8 * 3600
 # The offline demo has one built-in account. load_settings refuses it when a live CRM backend is selected.
 DEMO_USER, DEMO_PASSWORD = "demo", "demo-password-change-me"
+# Login throttling: after MAX_FAILURES wrong passwords for one user name within FAILURE_WINDOW_SECONDS, that name is
+# locked; each further failure doubles the lock, up to MAX_LOCK_SECONDS. At most MAX_CONCURRENT_LOGINS hash at once.
+MAX_FAILURES = 5
+FAILURE_WINDOW_SECONDS = 15 * 60
+FIRST_LOCK_SECONDS = 30
+MAX_LOCK_SECONDS = 15 * 60
+MAX_CONCURRENT_LOGINS = 4
 
 
 @dataclass(frozen=True)
@@ -58,7 +67,56 @@ def verify_password(password: str, stored: str) -> bool:
     if algo != "pbkdf2_sha256":
         return False
     candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iterations)).hex()
-    return hmac.compare_digest(candidate, digest)
+    return hmac.compare_digest(candidate.encode(), digest.encode())
+
+
+# checked when the user name is unknown, so a wrong name takes as long as a wrong password
+DUMMY_HASH = hash_password("no such user", salt="lead-desk-dummy")
+
+
+@dataclass
+class LoginThrottle:
+    """Slows down password guessing (in memory, per process). A locked name gets 429 without its password being
+    checked, so guessing cannot continue during the lock; the global cap keeps parallel guesses from tying up the
+    server with hashing."""
+
+    clock: Any = time.monotonic
+    _failures: dict[str, list[float]] = field(default_factory=dict)
+    _locked_until: dict[str, float] = field(default_factory=dict)
+    _slots: threading.BoundedSemaphore = field(
+        default_factory=lambda: threading.BoundedSemaphore(MAX_CONCURRENT_LOGINS))
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @staticmethod
+    def _key(username: str) -> str:
+        return username.strip().lower()
+
+    def retry_after(self, username: str) -> int:
+        """Seconds until this name may try again (0 = now)."""
+        with self._lock:
+            return max(0, int(self._locked_until.get(self._key(username), 0) - self.clock() + 0.999))
+
+    def acquire(self) -> bool:
+        return self._slots.acquire(blocking=False)
+
+    def release(self) -> None:
+        self._slots.release()
+
+    def failed(self, username: str) -> None:
+        key, now = self._key(username), self.clock()
+        with self._lock:
+            if len(self._failures) > 10_000:  # forget names whose failures are all outside the window
+                self._failures = {k: v for k, v in self._failures.items() if v and v[-1] > now - FAILURE_WINDOW_SECONDS}
+            recent = [t for t in self._failures.get(key, []) if t > now - FAILURE_WINDOW_SECONDS] + [now]
+            self._failures[key] = recent
+            over = len(recent) - MAX_FAILURES
+            if over >= 0:
+                self._locked_until[key] = now + min(FIRST_LOCK_SECONDS * 2**over, MAX_LOCK_SECONDS)
+
+    def succeeded(self, username: str) -> None:
+        with self._lock:
+            self._failures.pop(self._key(username), None)
+            self._locked_until.pop(self._key(username), None)
 
 
 def parse_users(spec: str) -> dict[str, User]:
@@ -69,6 +127,8 @@ def parse_users(spec: str) -> dict[str, User]:
         if len(parts) != 3 or parts[1] not in ROLES or not parts[2].startswith("pbkdf2_sha256$"):
             raise ValueError("LEAD_AGENT_USERS entries must look like name:reviewer|admin:pbkdf2_sha256$...")
         users[parts[0]] = User(parts[0], parts[1], parts[2])
+    if not users:
+        raise ValueError("LEAD_AGENT_USERS is set but lists no users")
     return users
 
 
@@ -106,7 +166,7 @@ def read_session(secret: str, token: str, users: dict[str, User], now: float | N
     if version != "s1":
         return None
     expected = _b64(hmac.new(_session_key(secret), body.encode(), hashlib.sha256).digest())
-    if not hmac.compare_digest(sig, expected):
+    if not hmac.compare_digest(sig.encode(), expected.encode()):  # bytes: a non-ASCII str would raise TypeError
         return None
     try:
         claims = json.loads(_unb64(body))

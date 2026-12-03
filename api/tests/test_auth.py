@@ -109,3 +109,66 @@ def test_password_hashes_and_user_lists() -> None:
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_repeated_wrong_passwords_lock_the_name_then_clear_on_success() -> None:
+    from lead_agent.auth import MAX_FAILURES, LoginThrottle
+
+    now = [1000.0]
+    t = LoginThrottle(clock=lambda: now[0])
+    for _ in range(MAX_FAILURES - 1):
+        t.failed("Rita")
+    assert t.retry_after("rita") == 0  # four wrong guesses: still allowed
+    t.failed("rita")
+    assert t.retry_after("RITA") == 30  # the fifth locks the name (case does not matter)
+    now[0] += 31
+    t.failed("rita")
+    assert t.retry_after("rita") == 60  # each further failure doubles the lock
+    assert t.retry_after("ada") == 0  # other names are not affected
+    t.succeeded("rita")
+    assert t.retry_after("rita") == 0
+
+
+def test_the_api_answers_429_while_a_name_is_locked_and_never_logs_the_typed_name(anon: Any, rt: Runtime) -> None:
+    from lead_agent.auth import MAX_FAILURES
+
+    for _ in range(MAX_FAILURES):
+        assert anon.post("/api/login", json={"username": DEMO_USER, "password": "wrong"}).status_code == 401
+    r = anon.post("/api/login", json={"username": DEMO_USER, "password": DEMO_PASSWORD})
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0  # even the right password waits
+    rows = rt.store.query("SELECT event, details FROM audit WHERE event IN ('login_failed', 'login_throttled')")
+    assert {row["event"] for row in rows} == {"login_failed", "login_throttled"}
+    assert all(f"\"{DEMO_USER}\"" not in row["details"] for row in rows)
+
+
+def test_anonymous_refusals_are_not_audited_but_role_refusals_are(anon: Any, rt: Runtime) -> None:
+    before = rt.store.one("SELECT COUNT(*) AS n FROM audit")["n"]
+    for _ in range(5):
+        assert anon.get("/api/leads").status_code == 401
+    assert rt.store.one("SELECT COUNT(*) AS n FROM audit")["n"] == before
+    assert anon.get("/api/leads", headers={"Authorization": f"Bearer {rt.settings.reviewer_key}"}).status_code == 403
+    row = rt.store.one("SELECT actor FROM audit WHERE event = 'forbidden_request_refused'")
+    assert row is not None and row["actor"] == "n8n"
+
+
+def test_logout_is_recorded_and_the_api_publishes_no_route_list(client: Any, anon: Any, rt: Runtime) -> None:
+    assert client.post("/api/logout", json={}).status_code == 200
+    assert rt.store.one("SELECT actor FROM audit WHERE event = 'logout'")["actor"] == DEMO_USER
+    assert anon.post("/api/logout", json={}).status_code == 401
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert anon.get(path).status_code == 404
+
+
+def test_a_non_ascii_session_signature_is_refused_not_an_error() -> None:
+    users = {"rita": User("rita", "reviewer", hash_password("pw", salt="s"))}
+    token, _ = issue_session("secret", users["rita"])
+    v, body, _sig = token.split(".")
+    assert read_session("secret", f"{v}.{body}.ü", users) is None
+
+
+def test_user_lists_must_not_be_empty() -> None:
+    try:
+        parse_users(" , ")
+    except ValueError:
+        return
+    raise AssertionError("empty LEAD_AGENT_USERS accepted")

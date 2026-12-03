@@ -163,6 +163,37 @@ checks that a forged, expired or altered token is refused, that a removed user o
 and that the audit actor is the signed-in user even if a header says otherwise. The UI tests check that the proxy
 passes on only the session cookie, never a browser header.
 
-**Limits.** No SSO, no password reset, no lock-out after failed logins. The demo account is public; the API refuses
-it when a live CRM is set up.
+**Limits.** No SSO and no password reset. Signing out drops the cookie, but a copied token stays valid until it
+expires. The demo account is public; the API refuses it when a live CRM is set up.
+
+### Hardening after the security review
+
+The security review of the login found two things that had to be fixed before merging, plus some smaller ones.
+
+- **Password guessing is slowed down.** Five wrong passwords for one name within 15 minutes lock that name for 30
+  seconds. Each further miss doubles the lock, up to 15 minutes. While it is locked the API answers 429 and does not
+  even check the password. A cap of 4 password checks at a time stops parallel guessing from tying up the server.
+  Trade-off: someone who knows a user name can lock that person out for a while. For a small team behind a proxy
+  that is acceptable; a public service would add per-IP limits.
+- **No public secrets with real users.** Configuring your own users while leaving the demo secret in place is
+  refused at start-up. With the public secret anyone could sign their own session.
+- **Smaller fixes.**
+  - The audit trail stores a pseudonym of a mistyped name, not the name.
+  - Anonymous 401s are no longer written to the audit trail, which a stranger could otherwise fill.
+  - Refusals for the wrong role (403) are now recorded.
+  - Sign-out is recorded and has the same origin checks as other POSTs.
+  - The cookie is marked Secure behind an HTTPS proxy.
+  - The API no longer publishes its route list (`/docs`).
+  - A malformed token can no longer cause a server error.
+
+**How it is tested.** `test_auth.py` covers:
+- the lock and its doubling, on a fake clock;
+- the 429 even with the right password;
+- no typed name in the audit trail;
+- no audit row for anonymous calls;
+- the sign-out row;
+- 404 on `/docs`;
+- a non-ASCII token.
+
+`test_live_clients.py` checks that the start-up refusal fires.
 

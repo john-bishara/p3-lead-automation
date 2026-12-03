@@ -36,8 +36,18 @@
   PBKDF2-SHA256 hashes (200,000 rounds) in `LEAD_AGENT_USERS`. The audit log and approved replies name the signed-in
   user; a header the caller sets (the old `x-reviewer`) is ignored. Roles: reviewer, and admin (also demo load and
   the outage switch). The n8n key cannot read leads (403).
-- Login limits: no SSO, no password reset, no lock-out or rate limit on failed logins (they are logged), and the
-  offline demo account (`demo`) is public; the API refuses to start with it when a live CRM backend is selected.
+- Failed logins: after 5 wrong passwords for one user name within 15 minutes that name is locked for 30 seconds,
+  doubling with each further failure up to 15 minutes (HTTP 429 with Retry-After; even the right password waits).
+  At most 4 password checks run at once. The lock is in memory, per API process, and keyed by user name, so it slows
+  guessing but also lets someone lock a known name out for a while. Failed and throttled logins are audited with a
+  pseudonym of the typed name, never the name itself (a typed "name" is sometimes a password).
+- Setting `LEAD_AGENT_USERS` without your own approval secret and service key is refused at start-up: with the
+  public demo values anyone could sign a session or call as n8n.
+- Anonymous 401s are not audited (anyone can send them, so they would flood the trail); a known caller refused for
+  its role (403) is. The API serves no `/docs`, `/redoc` or `/openapi.json`. Sign-out is audited.
+- Login limits: no SSO and no password reset. Sessions are stateless, so signing out drops the cookie but a copied
+  token stays valid until it expires (8 hours). The offline demo account (`demo`) is public; the API refuses to
+  start with it when a live CRM backend is selected.
 - The default secret and key in the code are marked demo values; set your own in `.env` before using real data.
 
 ## Outbound

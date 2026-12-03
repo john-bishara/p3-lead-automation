@@ -277,3 +277,10 @@ def test_sheets_5xx_is_retried_by_the_writer(sa_info: dict[str, str], tmp_path: 
     writer = CrmWriter(store, [adapter], POLICY, Alerts(store), sleep=lambda _s: None)
     res = writer.write(REC)
     assert res[0].ok and res[0].attempts == 2
+
+
+def test_own_users_refuse_the_public_demo_secrets_even_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    own_secrets(monkeypatch)
+    monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "")  # falls back to the public demo secret
+    with pytest.raises(ValueError, match="LEAD_AGENT_USERS is set"):
+        load_settings()

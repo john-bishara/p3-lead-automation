@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { countBy, eur, ms, needLabel, share, sourceLabel, statusLabel, timelineLabel, usdCents } from "./format.ts";
-import { FORWARDED_HEADERS, isSafePath, postRefusal, sessionAuthHeader } from "./proxy-guard.ts";
+import { FORWARDED_HEADERS, isSafePath, postRefusal, sessionAuthHeader, wantsSecureCookie } from "./proxy-guard.ts";
 
 test("money and cost formatting never shows NaN", () => {
   assert.equal(eur(25000), "€25.000");
@@ -54,4 +54,12 @@ test("the API sees who is signed in only through the httpOnly session cookie", (
   assert.equal(sessionAuthHeader(tok + "\r\nx-evil: 1"), null); // no header injection
   // nothing the browser sends is passed through: not Authorization, not the old x-reviewer or X-Human-Click
   assert.equal(FORWARDED_HEADERS.length, 0);
+});
+
+test("the session cookie is Secure over HTTPS, also behind a TLS proxy", () => {
+  assert.ok(wantsSecureCookie("https:", null));
+  assert.ok(wantsSecureCookie("http:", "https"));
+  assert.ok(wantsSecureCookie("http:", "HTTPS, http"));
+  assert.ok(!wantsSecureCookie("http:", null));
+  assert.ok(!wantsSecureCookie("http:", "http"));
 });
