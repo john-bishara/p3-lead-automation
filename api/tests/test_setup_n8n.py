@@ -80,7 +80,7 @@ class FakeN8n:
 @pytest.fixture
 def sa_file(tmp_path: Path) -> Path:
     p = tmp_path / "sa.json"
-    p.write_text(json.dumps({"type": "service_account", "client_email": "bot@proj.iam.gserviceaccount.com",
+    p.write_text(json.dumps({"type": "service_account", "client_email": "bot@proj.example",
                              "private_key": SA_KEY}), encoding="utf-8")
     return p
 
