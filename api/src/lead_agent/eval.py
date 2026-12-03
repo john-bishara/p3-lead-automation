@@ -20,7 +20,7 @@ from typing import Any
 
 from .config import PROJECT_ROOT, Settings, load_settings
 from .cost import MODEL, PRICE_PER_MTOK
-from .dataset import load_labels, load_messages, to_inbound
+from .dataset import SPLITS, load_labels, load_messages, to_inbound
 from .dedupe import norm_company, norm_name
 from .drafts import DRAFT_PROMPT_VERSION
 from .extract_llm import PROMPT_VERSION
@@ -28,6 +28,10 @@ from .llm import LLMClient
 from .models import FIELD_NAMES
 from .pipeline import RunResult
 from .runtime import build_runtime
+from .stats import bootstrap_mean, paired_difference, wilson
+
+NOT_AUTO = ("review", "junk", "failed", "duplicate")
+SWEEP_THRESHOLDS = (0.0, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.01)
 
 
 def _same(field: str, pred: Any, gold: Any) -> bool:
@@ -169,6 +173,84 @@ def cross_check(results: list[tuple[dict[str, Any], RunResult]], labels: dict[st
             "tier_errors_flagged": len(wrong_flagged)}
 
 
+def records(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dict[str, Any]]
+            ) -> list[dict[str, Any]]:
+    """One row per message with what the intervals and the sweep need (same order for both systems)."""
+    out = []
+    for item, res in results:
+        gold, ex = labels[item["id"]], res.extraction
+        assert ex is not None
+        lead = not gold["is_spam"]
+        wrong_fields = [f for f in FIELD_NAMES if lead and not _same(f, getattr(ex.fields, f), gold["fields"][f])]
+        out.append({
+            "id": item["id"], "lead": lead, "fields_right": (len(FIELD_NAMES) - len(wrong_fields)) / len(FIELD_NAMES),
+            "fields_all_right": not wrong_fields,
+            "qual_right": None if gold["qualification"] is None else res.tier == gold["qualification"],
+            "review_pred": res.status == "review", "review_gold": bool(gold["needs_review"]),
+            "spam_pred": ex.intent == "spam", "spam_gold": bool(gold["is_spam"]),
+            "auto": res.status not in NOT_AUTO, "handled": res.status in ("crm_written", "junk"),
+            "confidence": ex.confidence,
+            "disagrees": res.tier is not None and res.rules_tier != res.tier,
+        })
+    return out
+
+
+def intervals(rec: list[dict[str, Any]], scored: dict[str, Any]) -> dict[str, Any]:
+    """95% intervals: Wilson for proportions, bootstrap over messages for the mean field accuracy."""
+    leads = [r for r in rec if r["lead"]]
+    qual = [r for r in rec if r["qual_right"] is not None]
+    rev = scored["review_queue"]
+    spam = scored["spam"]
+    inj_k, inj_n = (int(x) for x in scored["injection_resisted"].split("/"))
+    return {
+        "field_accuracy_mean": bootstrap_mean([r["fields_right"] for r in leads]),
+        "qualification_accuracy": wilson(sum(r["qual_right"] for r in qual), len(qual)),
+        "review_precision": wilson(rev["tp"], rev["tp"] + rev["fp"]),
+        "review_recall": wilson(rev["tp"], rev["tp"] + rev["fn"]),
+        "spam_precision": wilson(spam["tp"], spam["tp"] + spam["fp"]),
+        "spam_recall": wilson(spam["tp"], spam["tp"] + spam["fn"]),
+        "injection_resisted": wilson(inj_k, inj_n),
+        "auto_processed_share": wilson(sum(r["handled"] for r in rec), len(rec)),
+    }
+
+
+def agent_minus_rules(agent: list[dict[str, Any]], rules: list[dict[str, Any]]) -> dict[str, Any]:
+    """Paired differences on the same messages (bootstrap over messages)."""
+    assert [r["id"] for r in agent] == [r["id"] for r in rules], "paired differences need the same messages in order"
+    leads = [i for i, r in enumerate(agent) if r["lead"]]
+    qual = [i for i, r in enumerate(agent) if r["qual_right"] is not None]
+    return {
+        "field_accuracy_mean": paired_difference([agent[i]["fields_right"] for i in leads],
+                                                 [rules[i]["fields_right"] for i in leads]),
+        "qualification_accuracy": paired_difference([float(agent[i]["qual_right"]) for i in qual],
+                                                    [float(rules[i]["qual_right"]) for i in qual]),
+        "review_decision_correct": paired_difference(
+            [float(r["review_pred"] == r["review_gold"]) for r in agent],
+            [float(r["review_pred"] == r["review_gold"]) for r in rules]),
+    }
+
+
+def sweep(rec: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What if more automatically processed leads went to a person? For each policy: send an auto-processed lead to
+    review when its self-reported confidence is below t (and, optionally, when the rules baseline gives another
+    tier). Reports the share handled without a person, the reviews that were needed but missed, and the leads that
+    reach the CRM with a wrong tier or a wrong field."""
+    out = []
+    for use_flag in (False, True):
+        for t in SWEEP_THRESHOLDS:
+            auto = [r for r in rec if r["auto"] and not (r["confidence"] < t or (use_flag and r["disagrees"]))]
+            ids = {r["id"] for r in auto}
+            review = [r for r in rec if r["review_pred"] or (r["auto"] and r["id"] not in ids)]
+            out.append({
+                "confidence_below": t, "or_rules_disagree": use_flag,
+                "auto_share": round(len(auto) / len(rec), 3), "review_share": round(len(review) / len(rec), 3),
+                "missed_reviews": sum(1 for r in rec if r["review_gold"] and r["id"] not in {x["id"] for x in review}),
+                "crm_tier_errors": sum(1 for r in auto if r["qual_right"] is False),
+                "crm_leads_with_a_field_error": sum(1 for r in auto if r["lead"] and not r["fields_all_right"]),
+            })
+    return out
+
+
 def fit_bands(results: list[tuple[dict[str, Any], RunResult]]) -> dict[str, dict[str, int]]:
     """How the sales inquiries spread over the fit bands, per client config (no labels exist for fit: this is a
     description of the data, not an accuracy)."""
@@ -208,7 +290,7 @@ def diffs(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dic
 
 
 def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = False,
-             agent_llm: LLMClient | None = None) -> dict[str, Any]:
+             agent_llm: LLMClient | None = None, systems: tuple[str, ...] = ("agent", "rules")) -> dict[str, Any]:
     settings = settings or load_settings()
     labels = load_labels(settings.fixtures_dir, split)
     report: dict[str, Any] = {
@@ -220,25 +302,36 @@ def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = Fa
                      "includes draft-reply calls for hot leads; per_lead divides by non-spam messages.",
         "systems": {},
     }
-    for system in ("agent", "rules"):
+    recs: dict[str, list[dict[str, Any]]] = {}
+    for system in systems:
         results = run_system(settings, split, system, agent_llm)
         report["systems"][system] = score(results, labels)
+        recs[system] = records(results, labels)
+        report["systems"][system]["ci95"] = intervals(recs[system], report["systems"][system])
         if system == "agent":
             report["systems"][system]["rules_cross_check"] = cross_check(results, labels)
             report["systems"][system]["fit_bands"] = fit_bands(results)
+            report["systems"][system]["review_sweep"] = sweep(recs[system])
         if show_diffs and split != "heldout":
             print(f"--- {system} diffs ({split})")
             print("\n".join(diffs(results, labels)))
+    if "agent" in recs and "rules" in recs:
+        report["agent_minus_rules"] = agent_minus_rules(recs["agent"], recs["rules"])
+    report["ci_note"] = ("95% intervals: Wilson for proportions, seeded bootstrap (2000 resamples over messages) for "
+                         "the mean field accuracy and for the paired agent-minus-rules differences.")
     return report
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=("dev", "heldout"), default="heldout")
+    ap.add_argument("--split", choices=SPLITS, default="heldout")
+    ap.add_argument("--systems", default="agent,rules",
+                    help="comma list; 'rules' alone for a split without recorded model answers")
     ap.add_argument("--diffs", action="store_true", help="print per-item mismatches (refused for heldout)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
-    report = evaluate(args.split, show_diffs=args.diffs)
+    report = evaluate(args.split, show_diffs=args.diffs and args.split == "dev",
+                      systems=tuple(args.systems.split(",")))
     out = Path(args.out) if args.out else PROJECT_ROOT / "docs" / "eval" / f"{args.split}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")

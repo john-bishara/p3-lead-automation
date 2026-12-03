@@ -28,8 +28,11 @@ def parse(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--i-have-approval", action="store_true", help="John approved this paid run")
     ap.add_argument("--max-usd", type=float, default=None, help="hard cost cap in USD (required, at most 2.00)")
-    ap.add_argument("--out", type=Path, default=OUT)
-    return ap.parse_args(argv)
+    ap.add_argument("--split", choices=("dev", "heldout", "gen"), default="heldout")
+    ap.add_argument("--out", type=Path, default=None, help="default: docs/eval/<split>-live-api.json")
+    args = ap.parse_args(argv)
+    args.out = args.out or ROOT / "docs" / "eval" / f"{args.split}-live-api.json"
+    return args
 
 
 def load_key_from_dotenv(env_file: Path = ROOT / ".env") -> bool:
@@ -55,7 +58,7 @@ def run(args: argparse.Namespace, client: Any = None) -> dict[str, Any]:
     from lead_agent.llm import AnthropicAPILLM
 
     llm = AnthropicAPILLM(MODEL, max_usd=args.max_usd, client=client)
-    report = evaluate("heldout", agent_llm=llm)
+    report = evaluate(getattr(args, "split", "heldout"), agent_llm=llm)
     report["agent"] = f"{MODEL} called live through the Anthropic Messages API (no recordings, no mock)"
     report["cost_note"] = (f"MEASURED tokens from the API usage field x list price of {MODEL}; "
                            "includes draft-reply calls for hot leads; per_lead divides by non-spam messages.")

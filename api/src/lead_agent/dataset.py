@@ -10,7 +10,7 @@ from typing import Any
 from .channels import parse_eml, parse_form, parse_webhook, simulate_payload
 from .models import InboundMessage
 
-SPLITS = ("dev", "heldout")
+SPLITS = ("dev", "heldout", "gen")
 
 
 def load_messages(fixtures_dir: Path, split: str) -> list[dict[str, Any]]:
