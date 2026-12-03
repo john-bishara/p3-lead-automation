@@ -24,5 +24,7 @@ jobs:
         run: uv run --project api python -m mypy api/src && npm --prefix ui run typecheck
       - name: n8n workflow validation
         run: uv run --project api python scripts/validate_n8n.py
+      - name: compose files are valid (default and n8n profile)
+        run: docker compose config -q && docker compose --profile n8n config -q
       - name: test-offline
         run: uv run --project api python -m pytest api/tests -q -m "not live and not docker" && npm --prefix ui test

@@ -95,6 +95,32 @@ def test_secret_values_anywhere_in_parameters_fail(secret: str) -> None:
     assert any("secret" in p.lower() for p in vn.validate_workflow(wf)), secret
 
 
+@pytest.mark.parametrize("where", ["notes", "credential id", "credential name"])
+def test_secret_values_outside_parameters_fail_too(where: str) -> None:
+    wf = load("good_main.workflow.json")
+    target = node(wf, "Score")
+    token = FAKE_SECRETS[1]
+    if where == "notes":
+        target["notes"] = f"temporary: {token}"
+    else:
+        target["credentials"] = {"httpHeaderAuth": {"id": "abc", "name": "x"}}
+        target["credentials"]["httpHeaderAuth"][where.split()[1]] = token
+    assert any("secret" in p.lower() for p in vn.validate_workflow(wf)), where
+
+
+def test_a_file_that_is_not_a_workflow_object_is_reported_not_crashed(tmp_path: Path) -> None:
+    (tmp_path / "list.json").write_text("[1, 2]", encoding="utf-8")
+    assert any("not an n8n workflow export" in p for p in vn.validate_dir(tmp_path))
+
+
+def test_old_export_is_archived_and_not_validated_by_default() -> None:
+    archived = PROJECT_ROOT / "docs" / "archive" / "lead_automation.v0-unimported.workflow.json"
+    assert archived.exists()
+    assert vn.validate_workflow(json.loads(archived.read_text(encoding="utf-8")))  # it would fail: kept as history
+    assert vn.DEFAULT_DIR == PROJECT_ROOT / "integrations" / "n8n"
+    assert not list(vn.DEFAULT_DIR.glob("*v0*")) and vn.validate_dir(vn.DEFAULT_DIR) == []
+
+
 def test_literal_values_in_secret_named_fields_fail_but_expressions_pass() -> None:
     wf = load("good_main.workflow.json")
     node(wf, "Score")["parameters"]["apiKey"] = "abc123def456ghi789"

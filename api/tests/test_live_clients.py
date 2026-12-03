@@ -240,3 +240,30 @@ def test_live_without_credentials_fails_at_startup_with_a_clear_message(monkeypa
     monkeypatch.setenv("LEAD_AGENT_HUBSPOT", "bogus")
     with pytest.raises(ValueError, match="LEAD_AGENT_HUBSPOT"):
         load_settings()
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_live_hubspot_5xx_is_retried_then_succeeds(status: int) -> None:
+    calls = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(status, json={"message": "server error"})
+        if req.url.path.endswith("/search"):
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(201, json={"id": "9"})
+
+    out = call_with_retry(lambda: hubspot(handler).upsert(REC, "k"), RetryPolicy(4, 0.0, 0.0), sleep=lambda _s: None)
+    assert out.ok and out.value == "9" and out.attempts == 2
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_sheets_5xx_is_retried_by_the_writer(sa_info: dict[str, str], tmp_path: Path, status: int) -> None:
+    fake = FakeGoogle(sa_info)
+    adapter = sheets(fake, sa_info)
+    fake.fail = [status]
+    store = Store(tmp_path / "db.sqlite3")
+    writer = CrmWriter(store, [adapter], POLICY, Alerts(store), sleep=lambda _s: None)
+    res = writer.write(REC)
+    assert res[0].ok and res[0].attempts == 2

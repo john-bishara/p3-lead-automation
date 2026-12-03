@@ -98,6 +98,8 @@ def _retry_problems(label: str, node: dict[str, Any]) -> list[str]:
 
 def validate_workflow(wf: dict[str, Any], source: str = "") -> list[str]:
     prefix = f"{source}: " if source else ""
+    if not isinstance(wf, dict) or not isinstance(wf.get("nodes", []), list):
+        return [f"{prefix}not an n8n workflow export (expected an object with a 'nodes' list)"]
     problems: list[str] = []
     nodes = wf.get("nodes") or []
     names = {n.get("name") for n in nodes}
@@ -112,7 +114,7 @@ def validate_workflow(wf: dict[str, Any], source: str = "") -> list[str]:
             problems.append(f"{label}: node is disabled")
         if ntype not in LOCAL_TYPES and not is_trigger(ntype):
             problems += _retry_problems(label, node)
-        problems += _secret_problems(label, node.get("parameters", {}))
+        problems += _secret_problems(label, node)  # the whole node: parameters, notes, credential refs...
         for cred_type, ref in (node.get("credentials") or {}).items():
             if not isinstance(ref, dict) or set(ref) - {"id", "name"}:
                 problems.append(f"{label}: credential '{cred_type}' may only hold id and name, never values")
@@ -143,10 +145,13 @@ def validate_dir(folder: Path) -> list[str]:
             workflows[path.name] = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as exc:
             problems.append(f"{path.name}: not valid JSON ({exc})")
-    error_ids = {str(wf.get("id")) for wf in workflows.values()
-                 if any(n.get("type") == ERROR_TRIGGER for n in wf.get("nodes") or [])}
+    error_ids = {str(wf.get("id")) for wf in workflows.values() if isinstance(wf, dict)
+                 and any(isinstance(n, dict) and n.get("type") == ERROR_TRIGGER for n in wf.get("nodes") or [])}
     for name, wf in workflows.items():
-        problems += validate_workflow(wf, name)
+        found = validate_workflow(wf, name)
+        problems += found
+        if not isinstance(wf, dict) or not isinstance(wf.get("nodes", []), list):
+            continue
         ref = str((wf.get("settings") or {}).get("errorWorkflow") or "").strip()
         if ref and ref not in error_ids:
             problems.append(f"{name}: settings.errorWorkflow '{ref}' is not an error workflow in {folder.name}/")

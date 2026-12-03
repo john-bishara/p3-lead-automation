@@ -20,7 +20,7 @@ Video walkthrough (65 s, silent, with captions): [docs/media/demo.mp4](docs/medi
 | Evaluation numbers | Real model answers on 100 synthetic messages; cost is tokens × list price (an estimate). A live API run is prepared but not run yet ([EVAL.md](docs/EVAL.md)). |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
 | Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
-| HubSpot | Simulated by default (in-process mock). A live client (`LEAD_AGENT_HUBSPOT=live`) is written and unit-tested against recorded HTTP shapes, **not yet run against a real portal**. |
+| HubSpot | Simulated by default (in-process mock). A live client (`LEAD_AGENT_HUBSPOT=live`) is written and unit-tested against mock responses modelled on HubSpot's documented API, **not yet run against a real portal**. |
 | Google Sheets | Simulated by default (CSV file). A live client (`LEAD_AGENT_SHEETS=live`, service account) is unit-tested, **not yet run against a real sheet**. |
 | Mailbox | Simulated in the API (a folder of `.eml` files). The n8n workflow has a real IMAP trigger, not yet tested. |
 | WhatsApp | Signature check and payload parsing are real; the Meta account is simulated. |

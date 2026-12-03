@@ -11,8 +11,8 @@ Two files in `integrations/n8n/`:
 | `lead_automation.workflow.json` | Main workflow: web form + mailbox -> score -> HubSpot, Google Sheet, Slack, approval |
 | `lead_automation_errors.workflow.json` | Error workflow: Slack alert + dead-letter list when any node fails after its retries |
 
-Tested setup: self-hosted n8n 3.4.3 from this repo's `compose.yaml` (profile `n8n`). n8n Cloud cannot reach the
-scoring API on your computer, so it is not the tested path.
+Target setup: self-hosted n8n 3.4.3 from this repo's `compose.yaml` (profile `n8n`). n8n Cloud cannot reach the
+scoring API on your computer, so it is not the target setup.
 
 Time needed: about 60-90 minutes the first time, most of it creating the accounts in step 1.
 
@@ -79,7 +79,7 @@ Then open each workflow. Any node with a red warning: open it, pick the credenti
 In the main workflow:
 1. **Google Sheets: append lead row** -> Document -> By ID -> paste your sheet id (it says `REPLACE_WITH_YOUR_SHEET_ID`).
 2. Every **Slack** node posts to `#leads`. If your channel has another name, change it in each Slack node
-   (5 in the main workflow, 1 in the error workflow).
+   (4 in the main workflow, 1 in the error workflow).
 
 Save.
 
