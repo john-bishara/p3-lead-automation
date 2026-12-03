@@ -144,25 +144,35 @@ class MemoryLedger:
         self.spent_usd = 0.0
         self._lock = threading.Lock()
 
-    def reserve(self, usd: float) -> bool:
+    def reserve(self, usd: float) -> object | None:
+        """A receipt to pass to settle(), or None if the reservation would break the cap."""
         with self._lock:
             if self.spent_usd + usd > self.max_usd:
-                return False
+                return None
             self.spent_usd += usd
-            return True
+            return usd
 
-    def settle(self, reserved: float, actual: float) -> None:
+    def settle(self, receipt: object, actual: float) -> None:
         with self._lock:
-            self.spent_usd += actual - reserved
+            self.spent_usd += actual - float(receipt)  # type: ignore[arg-type]
 
 
 MAX_OUTPUT_TOKENS = 4000
+FRAMING_TOKENS = 64  # role markers and message structure around the prompt
 
 
 def worst_case_usd(prompt: str) -> float:
-    """What a call can cost at most: every prompt character as a token (real prompts are 3-4 characters per token)
-    plus the full output allowance. Reserved before the call, so the cap holds even if every call runs long."""
-    return estimate_usd({"input_tokens": len(prompt), "output_tokens": MAX_OUTPUT_TOKENS})
+    """What a call can cost at most: one token per UTF-8 byte of the prompt (no tokenizer produces more tokens than
+    bytes; real prompts are 3-4 bytes per token), plus message framing, plus the full output allowance. Reserved
+    before the call, so the cap holds even if every call runs long."""
+    return estimate_usd({"input_tokens": len(prompt.encode("utf-8")) + FRAMING_TOKENS,
+                         "output_tokens": MAX_OUTPUT_TOKENS})
+
+
+def _may_have_been_billed(exc: Exception) -> bool:
+    """A timeout or dropped connection may still have been processed (and billed) on the server; a 4xx was not."""
+    name = type(exc).__name__
+    return "Timeout" in name or "Connection" in name
 
 
 class AnthropicAPILLM:
@@ -209,7 +219,8 @@ class AnthropicAPILLM:
 
     def _call(self, prompt: str) -> Answer:
         reserved = worst_case_usd(prompt)
-        if not self.ledger.reserve(reserved):
+        receipt = self.ledger.reserve(reserved)
+        if receipt is None:
             return Answer("", f"none: cost cap of ${self.max_usd:.2f} reached, call not made")
         with self._lock:
             self.calls += 1
@@ -219,15 +230,20 @@ class AnthropicAPILLM:
             resp = self._client.messages.create(model=self._model, max_tokens=MAX_OUTPUT_TOKENS, system=system,
                                                 messages=[{"role": "user", "content": user}])
         except Exception as exc:  # any SDK/network error fails closed; the type is kept, never the payload
-            self.ledger.settle(reserved, 0.0)  # a failed request is not billed
+            # a rejected request costs nothing; a timeout may have run anyway, so its worst case stays booked
+            self.ledger.settle(receipt, reserved if _may_have_been_billed(exc) else 0.0)
             return Answer("", f"none: API call failed ({type(exc).__name__})")
         latency = int((datetime.now(UTC) - started).total_seconds() * 1000)
-        u = resp.usage
-        usage = {"input_tokens": int(u.input_tokens or 0),
-                 "cache_creation_input_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0),
-                 "cache_read_input_tokens": int(getattr(u, "cache_read_input_tokens", 0) or 0),
-                 "output_tokens": int(u.output_tokens or 0)}
-        self.ledger.settle(reserved, estimate_usd(usage))
+        try:
+            u = resp.usage
+            usage = {"input_tokens": int(u.input_tokens or 0),
+                     "cache_creation_input_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0),
+                     "cache_read_input_tokens": int(getattr(u, "cache_read_input_tokens", 0) or 0),
+                     "output_tokens": int(u.output_tokens or 0)}
+        except Exception:  # no readable usage: keep the worst case booked
+            self.ledger.settle(receipt, reserved)
+            return Answer("", "none: API answer had no usage data")
+        self.ledger.settle(receipt, estimate_usd(usage))
         if resp.stop_reason == "refusal":
             return Answer("", "none: model refused", usage, latency)
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")

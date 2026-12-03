@@ -106,6 +106,13 @@ class Settings:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
 
+def _usd(raw: str, default: float) -> float:
+    try:
+        return float(raw.strip()) if raw.strip() else default
+    except ValueError:
+        raise ValueError(f"LEAD_AGENT_MAX_USD_PER_MONTH must be a number of US dollars, got {raw!r}") from None
+
+
 def load_settings(**overrides: Any) -> Settings:
     env = os.environ
     s = Settings()
@@ -125,7 +132,7 @@ def load_settings(**overrides: Any) -> Settings:
         data_dir=Path(env.get("LEAD_AGENT_DATA_DIR", str(s.data_dir))),
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
         model=env.get("LEAD_AGENT_MODEL", s.model),
-        max_usd_per_month=float(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", "").strip() or s.max_usd_per_month),
+        max_usd_per_month=_usd(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", ""), s.max_usd_per_month),
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
         pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", "").strip() or s.pseudonym_salt,

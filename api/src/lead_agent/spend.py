@@ -27,15 +27,18 @@ class StoreLedger:
         row = self.store.one("SELECT usd FROM model_spend WHERE month = ?", (self._month(),))
         return float(row["usd"]) if row else 0.0
 
-    def reserve(self, usd: float) -> bool:
+    def reserve(self, usd: float) -> object | None:
+        """A receipt (the month and amount booked) for settle(), or None if the month's cap would be broken."""
         month = self._month()
         with self.store.tx() as c:
             c.execute("INSERT OR IGNORE INTO model_spend (month, usd) VALUES (?, 0)", (month,))
             cur = c.execute("UPDATE model_spend SET usd = usd + ? WHERE month = ? AND usd + ? <= ?",
                             (usd, month, usd, self.max_usd))
-            return cur.rowcount == 1
+            return (month, usd) if cur.rowcount == 1 else None
 
-    def settle(self, reserved: float, actual: float) -> None:
+    def settle(self, receipt: object, actual: float) -> None:
+        """Replace the reservation with the measured cost, in the month it was booked in (also after a month
+        change during the call)."""
+        month, reserved = receipt  # type: ignore[misc]
         with self.store.tx() as c:
-            c.execute("UPDATE model_spend SET usd = MAX(0, usd + ?) WHERE month = ?",
-                      (actual - reserved, self._month()))
+            c.execute("UPDATE model_spend SET usd = MAX(0, usd + ?) WHERE month = ?", (actual - reserved, month))

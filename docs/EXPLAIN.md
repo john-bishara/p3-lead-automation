@@ -253,11 +253,12 @@ deployment calls the API, and an API call costs money on every message.
 start without it.
 
 The spend cap (`LEAD_AGENT_MAX_USD_PER_MONTH`, default $5) works like this:
-- Before each call, the worst case is reserved: every prompt character counted as a token, plus the full 4,000-token
-  output allowance.
+- Before each call, the worst case is reserved: one token per byte of the prompt (no tokenizer produces more tokens
+  than bytes, even for Arabic, Chinese or emoji), plus message framing, plus the full 4,000-token output allowance.
 - The check and the reservation are one database statement, so two processes cannot both slip past the cap.
-- After the call, the reservation is replaced by the cost measured from the API's own token counts. A failed call
-  costs nothing.
+- After the call, the reservation is replaced by the cost measured from the API's own token counts.
+- A rejected call costs nothing. A timeout keeps its worst case booked, because the server may have run it anyway.
+- A call that starts in one month and ends in the next is settled in the month it was booked in.
 - A call that could push the month over the cap is not made. The message goes to human review and a
   "model unavailable" alert is raised.
 - The total is stored per month in the database, so a restart does not reset it, and a new month starts at $0.
@@ -265,7 +266,9 @@ The spend cap (`LEAD_AGENT_MAX_USD_PER_MONTH`, default $5) works like this:
 
 **How it is tested.** `api/tests/test_api_mode.py` runs against a fake API client, so no money is spent. It checks:
 - a call that could break the cap is not made;
-- a failed call releases its reservation;
+- a timeout keeps its reservation and a rejected call releases it;
+- a month change during a call is settled in the right month;
+- multi-byte text is covered by the worst case;
 - the cap holds after a restart and resets in a new month;
 - the start-up checks;
 - a capped message lands in review with an alert.
