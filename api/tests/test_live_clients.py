@@ -192,6 +192,21 @@ def test_sheets_bad_service_account_key_is_permanent(sa_info: dict[str, str]) ->
 
 
 # ----------------------------------------------------------------------------------------- selection
+def own_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "test-" + "a" * 24)
+    monkeypatch.setenv("LEAD_AGENT_REVIEWER_KEY", "test-" + "b" * 24)
+
+
+def test_live_backends_refuse_the_public_demo_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LEAD_AGENT_APPROVAL_SECRET", raising=False)
+    monkeypatch.setenv("LEAD_AGENT_REVIEWER_KEY", "")
+    monkeypatch.setenv("LEAD_AGENT_SHEETS", "live")
+    with pytest.raises(ValueError, match="demo values are public"):
+        load_settings()
+    own_secrets(monkeypatch)
+    assert load_settings().sheets_backend == "live"
+
+
 def test_mocks_stay_the_default(settings: Settings) -> None:
     rt = build_runtime(settings)
     assert isinstance(rt.hubspot, MockHubSpot)
@@ -202,6 +217,7 @@ def test_env_selects_live_clients(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
                                   sa_info: dict[str, str]) -> None:
     sa_file = tmp_path / "sa.json"
     sa_file.write_text(json.dumps(sa_info), encoding="utf-8")
+    own_secrets(monkeypatch)
     monkeypatch.setenv("LEAD_AGENT_HUBSPOT", "live")
     monkeypatch.setenv("LEAD_AGENT_HUBSPOT_TOKEN", fake_token())
     monkeypatch.setenv("LEAD_AGENT_SHEETS", "live")
@@ -216,6 +232,7 @@ def test_env_selects_live_clients(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
 
 def test_live_without_credentials_fails_at_startup_with_a_clear_message(monkeypatch: pytest.MonkeyPatch,
                                                                          tmp_path: Path) -> None:
+    own_secrets(monkeypatch)
     monkeypatch.setenv("LEAD_AGENT_HUBSPOT", "live")
     monkeypatch.delenv("LEAD_AGENT_HUBSPOT_TOKEN", raising=False)
     with pytest.raises(ValueError, match="LEAD_AGENT_HUBSPOT_TOKEN"):

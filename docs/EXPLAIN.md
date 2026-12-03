@@ -44,7 +44,7 @@ One line per node, then ten interview questions with short answers. Files: `inte
    can see, change and re-authenticate without a developer. One writer per system also means no double writes.
 
 2. **What happens if HubSpot is down?**
-   The HubSpot node retries 3 times, 2 seconds apart. If it still fails, the execution fails and the error workflow
+   The HubSpot node gets 3 tries, 2 seconds apart. If it still fails, the execution fails and the error workflow
    runs: it writes a dead letter with the original input and posts the node, the error and the lead id to Slack.
    When HubSpot is back, Replay in the review UI sends the input to the webhook again.
 

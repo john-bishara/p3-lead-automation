@@ -91,7 +91,7 @@ explicit approval flag and a dollar cap. A client deployment would use a provide
 ## Reliability ("does not silently break")
 - **Idempotency.** Inbound: key = channel + external id (form submission id, Message-ID, wamid). A redelivered
   webhook or re-polled email is recorded as a duplicate, not processed twice. Outbound: key = target + lead id +
-  payload hash in a ledger; a retried or replayed write is never applied twice. HubSpot upserts search by our own
+  payload hash in a ledger; on the API's own write path a retried or replayed write is never applied twice (the n8n path relies on HubSpot's upsert by email; a replayed n8n dead letter can add a second note and sheet row). HubSpot upserts search by our own
   lead id first, so a create whose response was lost is not duplicated.
 - **Retries.** Timeouts, connection errors, 429 and 5xx are retried with exponential backoff and full jitter
   (Retry-After honoured); 4xx are permanent. Defaults: 4 attempts, 0.5 s base, 8 s cap.

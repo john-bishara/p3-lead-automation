@@ -110,7 +110,14 @@ class Pipeline:
         """crm_writes=False is the n8n path (POST /api/score): everything up to routing and the draft runs here,
         but the CRM writes are left to the n8n workflow, so a lead is never written twice."""
         idem = idempotency_key("ingest", msg.channel, msg.external_id)
-        dup = self.store.one("SELECT id FROM messages WHERE idem_key = ?", (idem,))
+        dup = self.store.one("SELECT id, status FROM messages WHERE idem_key = ?", (idem,))
+        if dup and dup["status"] == "failed" and not self.store.one(
+                "SELECT 1 FROM leads WHERE message_id = ?", (dup["id"],)):
+            # an earlier attempt crashed before a lead existed: run it again instead of calling it a duplicate
+            self.store.update("messages", "id", dup["id"], status="processing")
+            run_id = new_id("run")
+            self.store.audit("failed_message_retried", {"message_id": dup["id"]}, run_id, actor)
+            return self._guarded_run(msg, dup["id"], idem, run_id, key or dup["id"], crm_writes)
         if dup:
             self.store.audit("duplicate_delivery_ignored", {"channel": msg.channel, "message_id": dup["id"]},
                              actor=actor)
@@ -126,8 +133,12 @@ class Pipeline:
         self.store.audit("message_received", {"message_id": message_id, "channel": msg.channel,
                                               "sender": self.pseudo(msg.sender_email or msg.sender_phone)},
                          run_id, actor)
+        return self._guarded_run(msg, message_id, idem, run_id, key or message_id, crm_writes)
+
+    def _guarded_run(self, msg: InboundMessage, message_id: str, idem: str, run_id: str, key: str,
+                     crm_writes: bool) -> RunResult:
         try:
-            return self._run(msg, message_id, run_id, key or message_id, crm_writes)
+            return self._run(msg, message_id, run_id, key, crm_writes)
         except Exception as exc:  # any unexpected failure: dead letter + alert, never a silent drop
             self.store.update("messages", "id", message_id, status="failed")
             self.store.insert("dead_letters", {

@@ -105,3 +105,43 @@ def test_n8n_dead_letter_replay_resends_to_the_n8n_webhook(client: Any, rt: Runt
     assert r.status_code == 200 and r.json()["ok"] is True
     assert sent[0]["url"] == "http://n8n:5678/webhook/lead-form" and b"lena.beispiel" in sent[0]["body"]
     assert client.get("/api/dead-letters").json()[0]["status"] == "replayed"
+
+
+def test_a_retry_of_the_same_n8n_execution_gets_the_real_route_not_duplicate(client: Any, rt: Runtime) -> None:
+    first = score(client, rt, {"channel": "form", "form": HOT_FORM, "request_id": "exec-41"}).json()
+    retry = score(client, rt, {"channel": "form", "form": HOT_FORM, "request_id": "exec-41"}).json()
+    assert retry["route"] == "hot" and retry["lead_id"] == first["lead_id"] and retry["duplicate"] is True
+    other = score(client, rt, {"channel": "form", "form": HOT_FORM, "request_id": "exec-42"}).json()
+    assert other["route"] == "duplicate"  # a resent form in a NEW execution is still stopped
+    assert len(client.get("/api/leads").json()) == 1
+
+
+def test_a_message_whose_scoring_crashed_is_scored_again_on_retry(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    real_run = rt.pipeline._run
+    calls = {"n": 0}
+
+    def flaky(*a: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("simulated crash")
+        return real_run(*a, **kw)
+
+    monkeypatch.setattr(rt.pipeline, "_run", flaky)
+    body = {"channel": "form", "form": HOT_FORM, "request_id": "exec-7"}
+    assert score(client, rt, body).status_code == 500
+    again = score(client, rt, body)
+    assert again.status_code == 200, again.text
+    assert again.json()["route"] == "hot" and again.json()["duplicate"] is False
+
+
+def test_an_n8n_dead_letter_is_replayed_only_once(client: Any, rt: Runtime) -> None:
+    sent: list[bytes] = []
+    rt.n8n_replay.url = "http://n8n:5678/webhook/lead-form"
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(
+        lambda req: (sent.append(req.content), httpx.Response(200))[1]))
+    dl = {"workflow": "w", "execution_id": "9", "node": "Slack", "error": "x", "lead_id": None,
+          "payload": {"channel": "form", "form": HOT_FORM, "replay": True}}
+    dl_id = client.post("/api/dead-letters/n8n", json=dl, headers=auth(rt)).json()["id"]
+    assert client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()["ok"] is True
+    second = client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()
+    assert second["error"] == "already replayed" and len(sent) == 1

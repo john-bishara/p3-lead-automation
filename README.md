@@ -24,7 +24,7 @@ Video walkthrough (65 s, silent, with captions): [docs/media/demo.mp4](docs/medi
 | Google Sheets | Simulated by default (CSV file). A live client (`LEAD_AGENT_SHEETS=live`, service account) is unit-tested, **not yet run against a real sheet**. |
 | Mailbox | Simulated in the API (a folder of `.eml` files). The n8n workflow has a real IMAP trigger, not yet tested. |
 | WhatsApp | Signature check and payload parsing are real; the Meta account is simulated. |
-| n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Not yet imported into a running n8n**; the click-by-click test is in [docs/N8N-IMPORT.md](docs/N8N-IMPORT.md). |
+| n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Not yet imported into a running n8n**; the click-by-click test is in [docs/N8N-IMPORT.md](docs/N8N-IMPORT.md). Leads accepted later from the review queue are written by the API's own CRM writer (mock by default), not by n8n. |
 | Slack | Only in the n8n workflows; not yet run. |
 
 ## Results (held-out, 60 synthetic EN/DE messages)

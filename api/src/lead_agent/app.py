@@ -43,6 +43,8 @@ class ScoreBody(BaseModel):
     form: dict[str, Any] | None = None
     raw_email: str | None = Field(default=None, max_length=200_000)
     replay: bool = False  # a dead letter re-sent by the error-workflow replay: return the original result
+    # n8n's execution id: a retry of the same execution (lost response) gets the original result, not "duplicate"
+    request_id: str | None = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def _one_input(self) -> ScoreBody:
@@ -167,7 +169,13 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             raise HTTPException(500, "lead not found after scoring")
         view = _lead_view(rt, lead)
         duplicate = res.status == "duplicate"
-        if duplicate and not body.replay:
+        req_key = f"n8n-score:{body.request_id}" if body.request_id else None
+        if not duplicate and req_key:
+            rt.store.insert("idempotency", {"key": req_key, "target": "n8n-score", "result": res.message_id,
+                                            "created_at": now_iso()})
+        same_request = req_key is not None and rt.store.one(
+            "SELECT 1 FROM idempotency WHERE key = ? AND result = ?", (req_key, res.message_id)) is not None
+        if duplicate and not body.replay and not same_request:
             view["route"] = "duplicate"
         return {**view, "message_id": res.message_id, "duplicate": duplicate, "crm_written_by": "n8n",
                 "est_cost_usd": round(res.est_cost_usd, 6)}
@@ -354,6 +362,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def dl_replay(dl_id: str, request: Request) -> dict[str, Any]:
         row = rt.store.one("SELECT target, payload, status FROM dead_letters WHERE id = ?", (dl_id,))
         if row and str(row["target"]).startswith("n8n:"):
+            if row["status"] == "replayed":
+                return {"ok": True, "target": "n8n", "attempts": 0, "error": "already replayed"}
             return _replay_n8n(rt, dl_id, json.loads(row["payload"]), actor(request))
         try:
             res = rt.writer.replay(dl_id, actor(request))

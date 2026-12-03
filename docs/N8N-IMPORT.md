@@ -173,3 +173,7 @@ re-exports the workflow, and only then does the README say it ran.
 - The approval link is n8n's own resume URL (n8n signs it with `?signature=`) plus this API's signed, single-use
   token. Anyone who has the Slack message can click it within 24 h; protect the Slack channel accordingly.
 - Approving writes the reply to the outbox as approved. Sending it by email is not part of this workflow.
+- A lead that goes to **review** and that a person then accepts in the review UI is written by the API's own CRM
+  writer, not by n8n. With the defaults that is the mock HubSpot and the CSV sheet, so it does **not** reach your
+  real HubSpot and sheet. To change that, run the API with `LEAD_AGENT_HUBSPOT=live` and `LEAD_AGENT_SHEETS=live`
+  (see `.env.example`); handing accepted reviews back to n8n is a possible next step.

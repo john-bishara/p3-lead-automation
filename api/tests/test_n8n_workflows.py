@@ -70,8 +70,38 @@ def test_wait_limit_matches_the_token_ttl_and_link_is_signed() -> None:
     token_req = nodes(MAIN)["Request approval token (API)"]["parameters"]["jsonBody"]
     assert "ttl_minutes: 1440" in token_req
     msg = nodes(MAIN)["Slack: hot lead + approval link"]["parameters"]
-    assert "$execution.resumeUrl }}&token=" in msg["text"]  # n8n's resume URL already carries ?signature=
+    # n8n signs resume URLs with ?signature=; the token is appended with & (or ? if there is no query string)
+    assert "$execution.resumeUrl.includes('?') ? '&' : '?'" in msg["text"]
+    assert "encodeURIComponent($('Request approval token (API)').item.json.token)" in msg["text"]
     assert msg["otherOptions"]["unfurl_links"] is False  # a link-preview bot must not "click" it
+
+
+def test_only_a_pending_draft_gets_an_approval_token() -> None:
+    gate = json.dumps(nodes(MAIN)["Hot lead with a draft?"]["parameters"])
+    assert "draft.status === 'pending_approval'" in gate
+
+
+def test_score_calls_carry_the_execution_id_so_a_retry_is_not_a_duplicate() -> None:
+    assert "request_id: $execution.id" in nodes(MAIN)["Score lead (API)"]["parameters"]["jsonBody"]
+
+
+def test_sheet_cells_are_written_raw_so_lead_text_never_runs_as_a_formula() -> None:
+    assert nodes(MAIN)["Google Sheets: append lead row"]["parameters"]["options"]["cellFormat"] == "RAW"
+
+
+def test_lead_text_in_slack_is_escaped_so_it_cannot_forge_links_or_mentions() -> None:
+    escape = ".replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+    for wf, name, needles in [
+        (MAIN, "Slack: hot lead + approval link", ["fields.name", "fields.need", "draft.body", "draft.subject"]),
+        (MAIN, "Slack: needs human review", ["fields.name", "review_reasons"]),
+        (MAIN, "Slack: reply approved", ["fields.name"]),
+        (ERRORS, "Slack: workflow failed", [".error"]),
+    ]:
+        text = nodes(wf)[name]["parameters"]["text"]
+        for part in text.split("{{")[1:]:
+            expr = part.split("}}")[0]
+            if any(n in expr for n in needles):
+                assert escape in expr, (name, expr)
 
 
 def test_main_points_at_the_error_workflow_which_writes_dead_letters() -> None:

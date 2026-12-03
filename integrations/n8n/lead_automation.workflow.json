@@ -4,7 +4,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Inbound lead automation\nWeb form or mailbox -> normalise -> duplicate check -> scoring API -> route.\n**hot / warm or cold**: HubSpot contact + note, lead-sheet row. **hot**: Slack alert with a signed, expiring approval link; the reply stays a draft unless a person clicks it.\n**review**: Slack notice, a person decides in the review UI.\nEvery outside call retries 3x; anything that still fails goes to the error workflow (Slack + dead-letter list).",
+        "content": "## Inbound lead automation\nWeb form or mailbox -> normalise -> duplicate check -> scoring API -> route.\n**hot / warm or cold**: HubSpot contact + note, lead-sheet row. **hot**: Slack alert with a signed, expiring approval link; the reply stays a draft unless a person clicks it.\n**review**: Slack notice, a person decides in the review UI.\nEvery outside call gets 3 tries, 2 s apart; anything that still fails goes to the error workflow (Slack + dead-letter list).",
         "width": 560,
         "height": 260,
         "color": 4
@@ -108,7 +108,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, form: $json.form, raw_email: $json.raw_email, replay: $json.replay }) }}",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, form: $json.form, raw_email: $json.raw_email, replay: $json.replay, request_id: $execution.id }) }}",
         "options": {
           "timeout": 120000
         },
@@ -365,7 +365,9 @@
           "matchingColumns": [],
           "schema": []
         },
-        "options": {}
+        "options": {
+          "cellFormat": "RAW"
+        }
       },
       "id": "ffeb09ac-f10e-5b15-86a5-d5959b73394c",
       "name": "Google Sheets: append lead row",
@@ -397,7 +399,7 @@
           "conditions": [
             {
               "id": "c1",
-              "leftValue": "={{ $('Score lead (API)').item.json.route === 'hot' && !!$('Score lead (API)').item.json.draft }}",
+              "leftValue": "={{ $('Score lead (API)').item.json.route === 'hot' && !!$('Score lead (API)').item.json.draft && $('Score lead (API)').item.json.draft.status === 'pending_approval' }}",
               "operator": {
                 "type": "boolean",
                 "operation": "true",
@@ -463,7 +465,7 @@
           "value": "#leads"
         },
         "messageType": "text",
-        "text": "=:fire: *Hot lead* {{ $('Score lead (API)').item.json.fields.name || 'unknown name' }} - {{ $('Score lead (API)').item.json.fields.need || '?' }}, budget EUR {{ $('Score lead (API)').item.json.fields.budget_eur ?? '?' }}, timeline {{ $('Score lead (API)').item.json.fields.timeline }}\nWhy hot: {{ ($('Score lead (API)').item.json.tier_reasons || []).join('; ') }}\n\n*Draft reply* ({{ $('Score lead (API)').item.json.draft.source }}):\n> *{{ $('Score lead (API)').item.json.draft.subject }}*\n> {{ $('Score lead (API)').item.json.draft.body.replace(/\\n/g, '\\n> ') }}\n\nApprove this reply (link valid 24 h, works once): {{ $execution.resumeUrl }}&token={{ $('Request approval token (API)').item.json.token }}\nIgnore it to keep the reply as a draft.",
+        "text": "=:fire: *Hot lead* {{ String($('Score lead (API)').item.json.fields.name || 'unknown name' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} - {{ String($('Score lead (API)').item.json.fields.need || '?' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}, budget EUR {{ $('Score lead (API)').item.json.fields.budget_eur ?? '?' }}, timeline {{ String($('Score lead (API)').item.json.fields.timeline ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nWhy hot: {{ String(($('Score lead (API)').item.json.tier_reasons || []).join('; ') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n*Draft reply* ({{ String($('Score lead (API)').item.json.draft.source ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}):\n> *{{ String($('Score lead (API)').item.json.draft.subject ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}*\n> {{ String($('Score lead (API)').item.json.draft.body ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '\n> ') }}\n\nApprove this reply (link valid 24 h, works once): {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent($('Request approval token (API)').item.json.token) }}\nIgnore it to keep the reply as a draft.",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,
@@ -588,7 +590,7 @@
           "value": "#leads"
         },
         "messageType": "text",
-        "text": "=:white_check_mark: Reply to {{ $('Score lead (API)').item.json.fields.name || 'the lead' }} approved; written to the outbox as {{ $json.outbox_file }} (lead {{ $('Score lead (API)').item.json.lead_id }}).",
+        "text": "=:white_check_mark: Reply to {{ String($('Score lead (API)').item.json.fields.name || 'the lead' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} approved; written to the outbox as {{ $json.outbox_file }} (lead {{ $('Score lead (API)').item.json.lead_id }}).",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,
@@ -664,7 +666,7 @@
           "value": "#leads"
         },
         "messageType": "text",
-        "text": "=:mag: *Lead needs review* ({{ $json.fields.name || 'unknown' }}): {{ ($json.review_reasons || []).join('; ') }}\nOpen the review queue: http://localhost:3004 (lead {{ $json.lead_id }})",
+        "text": "=:mag: *Lead needs review* ({{ String($json.fields.name || 'unknown' ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}): {{ String(($json.review_reasons || []).join('; ') ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nOpen the review queue: http://localhost:3004 (lead {{ $json.lead_id }})",
         "otherOptions": {
           "includeLinkToWorkflow": false,
           "unfurl_links": false,

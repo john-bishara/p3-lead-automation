@@ -120,8 +120,8 @@ def load_settings(**overrides: Any) -> Settings:
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
         pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", s.pseudonym_salt),
-        approval_secret=env.get("LEAD_AGENT_APPROVAL_SECRET", s.approval_secret),
-        reviewer_key=env.get("LEAD_AGENT_REVIEWER_KEY", s.reviewer_key),
+        approval_secret=env.get("LEAD_AGENT_APPROVAL_SECRET", "").strip() or s.approval_secret,
+        reviewer_key=env.get("LEAD_AGENT_REVIEWER_KEY", "").strip() or s.reviewer_key,
         alert_webhook_url=env.get("LEAD_AGENT_ALERT_WEBHOOK_URL", s.alert_webhook_url),
         retention_days=int(env.get("LEAD_AGENT_RETENTION_DAYS", s.retention_days)),
         hubspot_backend=hubspot,
@@ -133,4 +133,10 @@ def load_settings(**overrides: Any) -> Settings:
         google_sa_file=env.get("LEAD_AGENT_GOOGLE_SA_FILE", ""),
         n8n_replay_url=env.get("LEAD_AGENT_N8N_REPLAY_URL", ""),
     )
-    return replace(s, **overrides) if overrides else s
+    s = replace(s, **overrides) if overrides else s
+    live = s.hubspot_backend == "live" or s.sheets_backend == "live"
+    demo = s.approval_secret == Settings.approval_secret or s.reviewer_key == Settings.reviewer_key
+    if live and demo:
+        raise ValueError("a live CRM backend is selected: set your own LEAD_AGENT_APPROVAL_SECRET and "
+                         "LEAD_AGENT_REVIEWER_KEY (the demo values are public)")
+    return s
