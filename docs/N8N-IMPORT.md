@@ -1,8 +1,9 @@
 # Import and test the n8n workflows
 
-Status: **not yet imported into a running n8n.** The files pass `scripts/validate_n8n.py` and the repo's tests
-(structure, approval gate, Code-node JavaScript run in Node.js), but nobody has imported them into n8n yet. Until
-the test below has been run and its results recorded here, do not describe the workflow as working.
+Status: **imported and tested on 2026-12-03** (self-hosted n8n 3.4.3, real HubSpot test portal, Google Sheet,
+Slack and Gmail test inbox, 5 synthetic test leads). All 5 tests passed; see
+[Results of the import test](#results-of-the-import-test-2026-12-03) at the end. The files also pass
+`scripts/validate_n8n.py` and the repo's tests.
 
 Two files in `integrations/n8n/`:
 
@@ -17,17 +18,21 @@ locally for free. Using n8n Cloud instead needs the API on a public HTTPS addres
 
 Time needed: about 60-90 minutes the first time, most of it creating the accounts in step 1.
 
+**Order: the web form first, the mailbox later.** Tests 1-5 use only the web form: form -> score -> HubSpot ->
+sheet -> Slack -> approval. The mailbox trigger is optional and comes last (section 9), so a missing mailbox
+password does not hold up the main test.
+
 ---
 
 ## 1. Accounts and keys (you create these; never paste them into a file in this repo)
 
 | Account | What you need from it | Notes |
 |---|---|---|
-| HubSpot (free CRM or developer test account) | A **private app** access token | Settings -> Integrations -> Private Apps -> Create. Scopes: `crm.objects.contacts.read`, `crm.objects.contacts.write`. If the note step fails with a 403 that names a missing scope, add that scope. Check on the day that the free tier still allows private apps. |
+| HubSpot (free CRM or developer test account) | A **service key** (used as a Bearer token) | Development -> Keys -> Service Keys -> Create, scopes `crm.objects.contacts.read` and `crm.objects.contacts.write`. Private apps are legacy and no longer offered on new accounts; on an older account a private-app token (Settings -> Integrations -> Private Apps) works the same way. If the note step fails with a 403 that names a missing scope, add that scope. EU portals (`app-eu1`) use the same API base URL, `https://api.hubapi.com`. |
 | Google Cloud | A **service account** JSON key, with the Google Sheets API enabled | console.cloud.google.com -> APIs & Services -> enable "Google Sheets API" -> Credentials -> Create service account -> Keys -> Add key (JSON). Save the file outside this repo. |
 | Google Sheets | A sheet with a tab named **Leads** | Row 1 headers, exactly: `lead_id, received_at, route, tier, tier_reasons, name, company, email, phone, need, budget_eur, timeline, urgency, n8n_execution`. Share the sheet with the service account's `client_email` as **Editor**. Copy the sheet id from its URL (between `/d/` and `/edit`). |
 | Slack | A Slack app with a **bot token** (`xoxb-...`), scope `chat:write` | api.slack.com/apps -> Create app -> OAuth & Permissions -> add `chat:write` -> Install. Use channel `#lead-alerts` and invite the bot (`/invite @yourbot`). An incoming-webhook URL is **not** enough: the Slack nodes post with the bot token. |
-| A test mailbox with IMAP | Host, port, user, password | For Gmail: turn on IMAP and create an app password. Use a mailbox made for testing. |
+| *Optional, later:* a test mailbox | IMAP host, port, user, password (or a Gmail OAuth credential) | Not needed for tests 1-5. See section 9. Use a mailbox made for testing. |
 
 Then put two keys of your own in `.env` (copy `.env.example`; generate each value with
 `python -c "import secrets; print(secrets.token_urlsafe(32))"`):
@@ -60,6 +65,30 @@ UI import does not keep the workflow settings, so you then have to do step 6 by 
 
 Screenshot **S1**: the workflow list with both workflows.
 
+## Fast path for steps 4-7: `scripts/setup_n8n.py`
+
+After step 3: open http://localhost:5678, create the owner account, then **Settings -> n8n API -> Create an API
+key** (tick all scopes). Then, in the repo folder:
+
+```powershell
+uv run --project api python scripts/setup_n8n.py --sa-key <path to your service-account JSON> --sheet-id <your sheet id>
+```
+
+It asks with hidden input for the n8n API key, the HubSpot service key, the Slack bot token (`xoxb-...`) and the
+Gmail app password (press Enter to skip the mailbox for now; its trigger is then deactivated), plus the test
+mailbox address. It then:
+- generates `LEAD_AGENT_REVIEWER_KEY` and `LEAD_AGENT_APPROVAL_SECRET` into `.env` if they are missing, and restarts
+  the stack
+- creates the 6 credentials below
+- binds the nodes to them and sets the sheet id
+- publishes the error workflow, then the main workflow
+
+It prints one PASS / SKIP / FAIL line per step and never prints a secret (error messages are scrubbed). It is
+safe to re-run: an existing credential with the same name is kept (delete it in n8n to replace it, e.g. after a
+typo), and a later run with the Gmail app password turns the mailbox trigger on. `--sheet-id` also takes the
+whole sheet URL. Add `--dry-run` to check the inputs without asking for anything. If every
+line says PASS, go to step 8. The manual steps 4-7 below do the same by hand.
+
 ## 4. Create the credentials (Overview -> Credentials -> Create)
 
 Use exactly these names; the nodes look for them.
@@ -67,13 +96,17 @@ Use exactly these names; the nodes look for them.
 | Credential name | Type in n8n | Fields |
 |---|---|---|
 | `Lead Agent API key` | Header Auth | Name: `Authorization` · Value: `Bearer <your LEAD_AGENT_REVIEWER_KEY>` |
-| `HubSpot private app` | HubSpot Service Key (App Token) | the private-app token |
+| `HubSpot private app` | HubSpot Service Key (App Token) | the service key (or an older private-app token); the credential keeps this name because the nodes look for it |
 | `Google service account` | Google Service Account API | service account email + private key from the JSON file |
 | `Slack bot` | Slack API | the bot token |
-| `IMAP mailbox` | IMAP | host, port (993), user, password, SSL on |
+| `IMAP mailbox` | IMAP | *optional, only for section 9:* host, port (993), user, password, SSL on |
 | `n8n API` | n8n API | API key from n8n **Settings -> n8n API -> Create an API key**; Base URL `http://localhost:5678/api/v1` |
 
 Then open each workflow. Any node with a red warning: open it, pick the credential from the dropdown, close it.
+
+**No mailbox yet?** In the main workflow, select the **Mailbox (IMAP)** node and press **D** (or right-click ->
+Deactivate). A trigger without a credential would stop the workflow from publishing; a deactivated one is skipped.
+This changes only your n8n copy, not the file in the repo. Re-activate it in section 9.
 
 ## 5. Two values only you know
 
@@ -158,10 +191,33 @@ execution), **S11** (the Slack failure message), **S12** (the dead letter in the
 3. Put the real token back in the credential. In the review UI, **Replay** the dead letter. Expect a new main
    workflow execution that completes (contact created, sheet row). Screenshot **S13**.
 
-**Optional test 6 - mailbox trigger**: send an email to the test mailbox with the text of Test 2 from a different
-sender address. Within about a minute a new execution starts from **Mailbox (IMAP)**.
+## 9. Later (optional): the mailbox trigger
 
-## 9. Report back
+Do this once tests 1-5 pass. Two ways to connect a test Gmail mailbox:
+
+**A. IMAP with an app password (what the workflow uses).** In the Google account: turn on 2-Step Verification,
+then create an app password (myaccount.google.com -> Security -> App passwords). New accounts, or accounts with a
+newly added phone, may see "not available for your account" for a while; try again later. In Gmail settings turn
+on IMAP. Credential `IMAP mailbox`: host `imap.gmail.com`, port 993, SSL on, user = the address, password = the
+16-character app password. Then re-activate **Mailbox (IMAP)** (press **D** again), save and publish.
+
+**B. Gmail Trigger with Google OAuth (no app password; not tested).** Replace the IMAP node in your n8n copy with a
+**Gmail Trigger** node:
+1. Google Cloud (same project as the sheet): enable the **Gmail API**; OAuth consent screen -> External, Testing,
+   add the test address as a test user; Credentials -> Create OAuth client ID -> Web application, redirect URI =
+   the one shown in n8n's credential dialog (`http://localhost:5678/rest/oauth2-credential/callback`).
+2. n8n: credential type **Gmail OAuth2 API** with that client id and secret -> Sign in with Google.
+3. Gmail Trigger: Poll every minute, Event "Message Received", **Simplify off** (so it gives `from.value`,
+   `subject`, `text`, `date` like the IMAP node), Filters -> Read status "Unread emails only".
+4. Connect it to **Normalise lead** in place of the IMAP node, and open Normalise's output once to check the
+   rebuilt email has a sender, subject and text.
+Caveats: in Testing mode Google expires the refresh token after 7 days (sign in again); the repo's workflow file
+still uses IMAP, so this is a local change until it has been tested and exported back.
+
+**Test 6 - mailbox trigger**: send an email to the test mailbox with the text of Test 2 from a different sender
+address. Within about a minute a new execution starts from the mailbox trigger. Report it like tests 1-5.
+
+## 10. Report back
 
 For each test: pass or fail, and for a failure the node name and the exact error text (copy from the node's
 output). Put the screenshots in `docs/media/n8n/` named `S1.png` ... `S13.png`. Claude fixes what failed and
@@ -178,3 +234,24 @@ re-exports the workflow, and only then does the README say it ran.
   writer, not by n8n. With the defaults that is the mock HubSpot and the CSV sheet, so it does **not** reach your
   real HubSpot and sheet. To change that, run the API with `LEAD_AGENT_HUBSPOT=live` and `LEAD_AGENT_SHEETS=live`
   (see `.env.example`); handing accepted reviews back to n8n is a possible next step.
+
+## Results of the import test (2026-12-03)
+
+Setup: `docker compose --profile n8n up --build -d`, the CLI import (step 3, ids and the error-workflow link kept),
+then `scripts/setup_n8n.py` (6 credentials created, nodes bound, sheet id set, both workflows published). HubSpot:
+an EU test portal with a service key. Evidence: n8n's execution log (execution ids below); no screenshots were
+taken, so S1-S13 are not in the repo.
+
+| Test | Result | n8n executions |
+|---|---|---|
+| 1 hot lead (DE), approval | **Pass.** Scored hot; HubSpot contact + note, sheet row, Slack message with the approval link; the execution waited; after the click: draft approved, "reply approved" in Slack. | 2 |
+| 2 hot lead (EN), no click | **Pass.** Same path; waits for the click as intended. | 3 |
+| 3 prompt injection | **Pass.** Route review ("possible prompt injection"), Slack review message, nothing written to HubSpot or the sheet. | 4 |
+| 4 duplicate | **Pass.** Stopped at Duplicate check with 0 items; nothing written. | 5 |
+| 5 CRM error + replay | **Pass.** Token set to `wrong-token`: the HubSpot node failed (5.6 s, which fits its 3 tries 2 s apart; the try count itself is not in the log); the error workflow fetched the execution, wrote a dead letter to the API and posted the Slack failure alert. Real token back, **Replay** in the review UI: a new execution created the contact, the note and the sheet row; the dead letter shows "replayed". | 6, 7, 8 |
+
+Found and fixed during the test: on its first poll the IMAP trigger read two unread notices from the mail
+provider's no-reply addresses in the fresh test inbox, and they became a warm and a cold lead in HubSpot and the
+sheet (deleted by hand afterwards). Mail from no-reply, do-not-reply, bounce, postmaster and mailer-daemon senders
+is now junk without a model call (route `junk`, dropped by the router); checked live after the fix (execution 9).
+

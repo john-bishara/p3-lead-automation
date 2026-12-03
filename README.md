@@ -20,12 +20,12 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 | Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
 | Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
-| HubSpot | Simulated by default (in-process mock). A live client (`LEAD_AGENT_HUBSPOT=live`) is written and unit-tested against mock responses modelled on HubSpot's documented API, **not yet run against a real portal**. |
-| Google Sheets | Simulated by default (CSV file). A live client (`LEAD_AGENT_SHEETS=live`, service account) is unit-tested, **not yet run against a real sheet**. |
-| Mailbox | Simulated in the API (a folder of `.eml` files). The n8n workflow has a real IMAP trigger, not yet tested. |
+| HubSpot | **Real through n8n**: the import test (2026-12-03) created contacts and notes in a HubSpot test portal. In the API itself it is simulated by default (in-process mock); the API's own live client (`LEAD_AGENT_HUBSPOT=live`) is unit-tested against HubSpot's documented responses but **not yet run against a real portal**. |
+| Google Sheets | **Real through n8n** (service account; rows appended in the import test). In the API itself: CSV by default; its own live client (`LEAD_AGENT_SHEETS=live`) is unit-tested, **not yet run against a real sheet**. |
+| Mailbox | Simulated in the API (a folder of `.eml` files). The n8n IMAP trigger ran against a real Gmail test inbox in the import test; mail from no-reply / bounce senders is dropped as junk. |
 | WhatsApp | Signature check and payload parsing are real; the Meta account is simulated. |
-| n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Not yet imported into a running n8n**; the click-by-click test is in [docs/N8N-IMPORT.md](docs/N8N-IMPORT.md). Leads accepted later from the review queue are written by the API's own CRM writer (mock by default), not by n8n. |
-| Slack | Only in the n8n workflows; not yet run. |
+| n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Imported and tested on self-hosted n8n 3.4.3 on 2026-12-03** with 5 synthetic test leads against real HubSpot, Google Sheets, Slack and Gmail accounts: hot path with approval link, review, duplicate, forced CRM error -> retries -> error workflow -> dead letter -> replay, all passed ([results](docs/N8N-IMPORT.md#results-of-the-import-test-2026-12-03)). `scripts/setup_n8n.py` creates the credentials and publishes both workflows. Leads accepted later from the review queue are written by the API's own CRM writer (mock by default), not by n8n. |
+| Slack | Only in the n8n workflows; real bot posts (hot lead + approval link, review, approval, failure alert) in the import test. |
 
 ## Results (held-out, 60 synthetic EN/DE messages)
 | | LLM agent | Rules baseline |
@@ -83,7 +83,8 @@ cd ui; npm test; cd ..
 
 ## Limitations
 - Synthetic data, one fictional business, 100 messages: the numbers check the mechanism, they are not a benchmark.
-- The live HubSpot, Google Sheets, Slack and n8n paths have not run against real accounts yet (see the table).
+- The n8n path ran once against real accounts with synthetic leads (no screenshots in the repo); the API's own live
+  HubSpot / Sheets clients (without n8n) have not run against real accounts yet. Nothing has run with real customers.
 - The reviewer identity is a demo header and the review UI has no login; production puts it behind SSO.
 - Approved replies are written to a folder, not sent.
 

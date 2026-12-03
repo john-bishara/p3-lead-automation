@@ -19,7 +19,7 @@ from .extract_llm import model_extract
 from .extract_rules import rules_extract
 from .llm import LLMClient
 from .models import Extraction, InboundMessage, LeadFields
-from .normalize import injection_hits
+from .normalize import injection_hits, is_automated_sender
 from .reliability import Alerts, Pseudonymizer, idempotency_key
 from .scoring import qualify
 from .store import Store, new_id, now_iso
@@ -165,7 +165,11 @@ class Pipeline:
         rule_injection = bool(injection_hits(full))
         t = lap("normalize", t)
 
-        if self.system == "agent":
+        if msg.channel == "email" and is_automated_sender(msg.sender_email):
+            # no-reply / bounce mail (e.g. a provider's security alert in a fresh inbox): junk, no model call
+            ex = Extraction(fields=LeadFields(), intent="spam", language="other", injection_suspected=False,
+                            confidence=1.0, source="rules: automated sender")
+        elif self.system == "agent":
             assert self.llm is not None
             ex = model_extract(msg, self.llm, key)
             if not ex.usage and ex.source.startswith("none"):

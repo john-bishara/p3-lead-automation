@@ -3,7 +3,8 @@
 The adapter is plain HTTP via httpx. Two constructors:
 - `for_mock()` (default, tests, demo): wired to `MockHubSpot` (an httpx.MockTransport) on a reserved `.invalid` host,
   so no request can leave the machine.
-- `for_live(token)` (LEAD_AGENT_HUBSPOT=live): the real CRM v3 API at api.hubapi.com with a private-app token
+- `for_live(token)` (LEAD_AGENT_HUBSPOT=live): the real CRM v3 API at api.hubapi.com (EU portals too)
+  with a service key or private-app token
   (scopes: crm.objects.contacts.read, crm.objects.contacts.write). 401/403 become a clear permanent error;
   429, 5xx and timeouts are retried by the CrmWriter.
 

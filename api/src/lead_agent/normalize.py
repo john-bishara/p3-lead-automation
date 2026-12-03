@@ -146,6 +146,18 @@ def normalize_email(value: str | None) -> str | None:
     return v if EMAIL_RE.fullmatch(v) else None
 
 
+# Machine senders (RFC 3834 auto-replies, bounces, account notices). A person does not write from these addresses.
+AUTOMATED_LOCAL_RE = re.compile(r"(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?)"
+                                r"([+._-].*)?", re.IGNORECASE)
+
+
+def is_automated_sender(email: str | None) -> bool:
+    """True for no-reply, bounce and mailer-daemon addresses: such mail is junk, never a lead."""
+    if not email or "@" not in email:
+        return False
+    return bool(AUTOMATED_LOCAL_RE.fullmatch(email.strip().split("@", 1)[0]))
+
+
 def is_staff_email(email: str | None) -> bool:
     return bool(email) and str(email).lower().endswith("@" + STAFF_DOMAIN)
 
