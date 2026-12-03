@@ -64,6 +64,28 @@ UI import does not keep the workflow settings, so you then have to do step 6 by 
 
 Screenshot **S1**: the workflow list with both workflows.
 
+## Fast path for steps 4-7: `scripts/setup_n8n.py`
+
+After step 3: open http://localhost:5678, create the owner account, then **Settings -> n8n API -> Create an API
+key** (tick all scopes). Then, in the repo folder:
+
+```powershell
+uv run --project api python scripts/setup_n8n.py --sa-key <path to your service-account JSON> --sheet-id <your sheet id>
+```
+
+It asks with hidden input for the n8n API key, the HubSpot service key, the Slack bot token (`xoxb-...`) and the
+Gmail app password (press Enter to skip the mailbox for now; its trigger is then deactivated), plus the test
+mailbox address. It then:
+- generates `LEAD_AGENT_REVIEWER_KEY` and `LEAD_AGENT_APPROVAL_SECRET` into `.env` if they are missing, and restarts
+  the stack
+- creates the 6 credentials below
+- binds the nodes to them and sets the sheet id
+- publishes the error workflow, then the main workflow
+
+It prints one PASS / SKIP / FAIL line per step and never prints a secret. It is safe to re-run: an existing
+credential with the same name is kept. Add `--dry-run` to check the inputs without asking for anything. If every
+line says PASS, go to step 8. The manual steps 4-7 below do the same by hand.
+
 ## 4. Create the credentials (Overview -> Credentials -> Create)
 
 Use exactly these names; the nodes look for them.
