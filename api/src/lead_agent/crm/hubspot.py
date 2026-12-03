@@ -8,9 +8,10 @@ The adapter is plain HTTP via httpx. Two constructors:
   (scopes: crm.objects.contacts.read, crm.objects.contacts.write). 401/403 become a clear permanent error;
   429, 5xx and timeouts are retried by the CrmWriter.
 
-Custom contact properties (lead_tier, lead_tier_reasons, lead_need, lead_budget_eur, lead_timeline, lead_urgency,
-lead_source_channel, lead_agent_id) are sent only when `custom_properties=True`: a fresh portal rejects unknown
-properties with HTTP 400. Creating them is a step in docs/N8N-IMPORT.md."""
+Custom contact properties are sent only when `custom_properties=True`: lead_tier, lead_tier_reasons, lead_need,
+lead_budget_eur, lead_timeline, lead_urgency, lead_source_channel, lead_agent_id, and the B2B ones lead_fit_score,
+lead_fit_band, lead_owner_name. A fresh portal rejects unknown properties with HTTP 400. Creating them is a step in
+docs/N8N-IMPORT.md."""
 
 from __future__ import annotations
 
@@ -44,6 +45,10 @@ def to_properties(record: CrmRecord, custom: bool = True) -> dict[str, str]:
         "lead_budget_eur": "" if record.budget_eur is None else str(record.budget_eur),
         "lead_timeline": record.timeline, "lead_urgency": record.urgency, "lead_source_channel": record.channel,
         "lead_agent_id": record.lead_id,
+        # B2B: HubSpot's own lead scoring and workflows can use these (e.g. a fit-score rule, or rotating
+        # lead_owner_name to a real HubSpot owner)
+        "lead_fit_score": "" if record.fit_score is None else str(record.fit_score),
+        "lead_fit_band": record.fit_band or "", "lead_owner_name": record.owner or "",
     }
     return {k: v for k, v in props.items() if v != "" and (custom or k in STANDARD_PROPERTIES)}
 

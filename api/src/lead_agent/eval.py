@@ -169,6 +169,25 @@ def cross_check(results: list[tuple[dict[str, Any], RunResult]], labels: dict[st
             "tier_errors_flagged": len(wrong_flagged)}
 
 
+def fit_bands(results: list[tuple[dict[str, Any], RunResult]]) -> dict[str, dict[str, int]]:
+    """How the sales inquiries spread over the fit bands, per client config (no labels exist for fit: this is a
+    description of the data, not an accuracy)."""
+    from .b2b import MockEnrichment, fit_score, load_client
+
+    out: dict[str, dict[str, int]] = {}
+    for path in sorted((PROJECT_ROOT / "config" / "clients").glob("*.yaml")):
+        cfg = load_client(path, PROJECT_ROOT)
+        enrichment = MockEnrichment(cfg.enrichment_file)
+        bands = {"high": 0, "medium": 0, "low": 0}
+        for item, res in results:
+            if res.tier is None or res.extraction is None:
+                continue
+            postcode = (to_inbound(item).form_fields or {}).get("postcode") or None
+            bands[fit_score(res.extraction.fields, postcode, cfg, enrichment).band] += 1
+        out[cfg.name] = bands
+    return out
+
+
 def diffs(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dict[str, Any]]) -> list[str]:
     out = []
     for item, res in results:
@@ -206,6 +225,7 @@ def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = Fa
         report["systems"][system] = score(results, labels)
         if system == "agent":
             report["systems"][system]["rules_cross_check"] = cross_check(results, labels)
+            report["systems"][system]["fit_bands"] = fit_bands(results)
         if show_diffs and split != "heldout":
             print(f"--- {system} diffs ({split})")
             print("\n".join(diffs(results, labels)))

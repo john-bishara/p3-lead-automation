@@ -30,6 +30,10 @@ class CrmRecord:
     channel: str
     received_at: str
     existing_contact_id: str | None
+    # B2B additions (None for records built before them); not part of the sheet columns
+    fit_score: int | None = None
+    fit_band: str | None = None
+    owner: str | None = None
 
     def payload(self) -> dict[str, Any]:
         return asdict(self)

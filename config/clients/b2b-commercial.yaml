@@ -1,0 +1,20 @@
+# B2B demo client (fictional): the same installer's commercial arm, selling heat pumps and rooftop solar to
+# companies in Germany, Austria and Switzerland. Here fit matters: a business buyer of the right size in the sales
+# area is worth a call even before the message reads hot. Select with LEAD_AGENT_CLIENT=b2b-commercial.
+name: b2b-commercial
+label: "Sonnenfeld Gewerbe (companies, DACH)"
+speed_to_lead_minutes: 15
+fit:
+  free_mail_domains: [example.com, example.org, example.net, gmail.com, googlemail.com, web.de, gmx.de, gmx.net,
+                      t-online.de, outlook.com, hotmail.com, yahoo.com, yahoo.de, icloud.com, posteo.de]
+  target_countries: [DE, AT, CH]
+  company_size: {min: 10, max: 500}  # big enough for a commercial system, small enough to skip a tender
+  bands: {high: 70, medium: 40}
+  weights: {business_email: 30, country: 20, size: 50}
+  enrichment_file: fixtures/enrichment/companies.json
+routing:
+  territories:
+    - {name: de-south-west, countries: [DE], postcode_prefixes: ["5", "6", "7"], owners: [Mara Schulz, Tom Becker]}
+    - {name: de-other, countries: [DE], owners: [Jonas Weber, Lea Hartmann]}
+    - {name: austria-switzerland, countries: [AT, CH], owners: [Nina Gruber]}
+  fallback_owners: [Inside sales queue]

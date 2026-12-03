@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS leads (
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL, run_id TEXT NOT NULL, contact_match TEXT, match_method TEXT,
   fields TEXT NOT NULL, intent TEXT, language TEXT, tier TEXT, reasons TEXT, confidence REAL,
   issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL,
-  match_email TEXT, match_phone TEXT, match_name TEXT);
+  match_email TEXT, match_phone TEXT, match_name TEXT,
+  fit_score INTEGER, fit_band TEXT, fit_reasons TEXT, territory TEXT, owner TEXT, escalated_at TEXT);
+CREATE TABLE IF NOT EXISTS owner_rotation (territory TEXT PRIMARY KEY, turns INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_message ON leads(message_id);
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL UNIQUE, crm_writes INTEGER NOT NULL, status TEXT NOT NULL,
@@ -98,6 +100,13 @@ class Store:
                                    (keys["match_email"], keys["match_phone"], keys["match_name"], row["id"]))
         for col in LEAD_MATCH_COLUMNS:
             self._conn.execute(f"CREATE INDEX IF NOT EXISTS leads_{col} ON leads({col})")
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(leads)")}
+        for col, kind in (("fit_score", "INTEGER"), ("fit_band", "TEXT"), ("fit_reasons", "TEXT"),
+                          ("territory", "TEXT"), ("owner", "TEXT"), ("escalated_at", "TEXT")):
+            if col not in have:  # B2B columns, added to databases made before them (empty for old leads)
+                self._conn.execute(f"ALTER TABLE leads ADD COLUMN {col} {kind}")
+                if col == "escalated_at":  # old leads count as already handled: no alert flood on upgrade
+                    self._conn.execute("UPDATE leads SET escalated_at = ? WHERE escalated_at IS NULL", (now_iso(),))
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

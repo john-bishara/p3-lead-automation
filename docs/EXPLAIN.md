@@ -317,3 +317,58 @@ CRM (with retries). A slow model or CRM made the sender wait. If the process die
 **Limits.** The queue is the SQLite database, so the API and its workers must share one database file on one
 machine. A setup with several machines would move the jobs to Postgres or a queue service (same idea, other
 storage).
+
+### B2B: fit score, owner by territory, speed to lead
+**Why.** A tier says how ready someone is to buy, from what they wrote. A business buyer also asks a second
+question: is this the kind of customer we want? HubSpot calls that "fit". A lead also needs an owner, and a hot
+lead loses value with every minute nobody answers.
+
+**What it does now.**
+- **Fit score (0-100)**, from three signals, with weights set per client:
+  - a business email domain rather than a private one;
+  - a country in the sales area, taken from the phone prefix, the email's country domain or a German postcode;
+  - company size in the target band.
+
+  Company size comes from an enrichment lookup by email domain. Here it is mocked: a local file with invented
+  sizes for the fictional companies, and no network. The domain is first checked as a name: no IP address,
+  localhost or internal name. That is only a first filter: a name like `127.0.0.1.nip.io` passes it and still
+  points at this machine. A real lookup must also resolve the name and refuse private or loopback addresses on
+  every connection. Nothing is fetched today. A domain that fails the name check gets no business-email points. The score is shown on the lead and sent to HubSpot. It never changes the tier or the route, so the
+  measured tier accuracy is unchanged.
+- **Owner.** Each sales inquiry is matched to a territory (country and postcode prefix) and gets the next owner in
+  that territory's rotation. The rotation counter lives in the database and moves in one statement, so two workers
+  never give out the same turn. Leads from an unknown place go to a fallback queue.
+- **Speed to lead.** The worker checks every minute for hot leads whose reply has waited for approval for longer
+  than the client's limit (15 minutes in both demo configs), and raises one alert per lead, naming the owner.
+  Hot leads that sit in the human review queue are not escalated by this check: the review queue is their alert.
+  Old leads from before this feature count as already handled, so an upgrade does not flood the alerts. If the
+  alert itself fails, the lead is released and tried again on the next check.
+- **Business settings in config.** Free-mail domains, sales countries, size band, weights, territories, owners and
+  the speed-to-lead limit live in `config/clients/<client>.yaml`. There are two clients:
+  - `solar-residential` (default): households, so fit is mostly "low" and only shown;
+  - `b2b-commercial`: a demo B2B client selling to companies of 10 to 500 people in Germany, Austria and
+    Switzerland.
+
+  `LEAD_AGENT_CLIENT` picks one.
+- **HubSpot.** With custom properties on, `lead_fit_score`, `lead_fit_band` and `lead_owner_name` are written next to
+  `lead_tier`, so HubSpot's own scoring and workflows can use them.
+
+**Numbers.** The eval reports now list the fit bands per client (descriptive; fit has no labels):
+
+| split | client | high | medium | low |
+|---|---|---|---|---|
+| dev | b2b-commercial | 2 | 2 | 28 |
+| dev | solar-residential | 4 | 0 | 28 |
+| held-out | b2b-commercial | 3 | 2 | 43 |
+| held-out | solar-residential | 6 | 0 | 42 |
+
+All other numbers are unchanged.
+
+**How it is tested.** `api/tests/test_b2b.py` covers:
+- the fit cases (a business in the area, a private buyer, a company that is too big, a buyer abroad);
+- no lookup for internal hosts;
+- owner rotation and the fallback;
+- fit and owner on a real lead, with the tier unchanged;
+- the HubSpot properties;
+- one escalation per slow hot lead, and none after approval;
+- client selection and checks on client files.

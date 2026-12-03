@@ -1,0 +1,13 @@
+{
+  "_note": "MOCK enrichment data (invented, keyed by the fictional dataset's email domains). A real setup would query an enrichment API by domain; nothing here was looked up.",
+  "bauer-zahntechnik.example": {"name": "Bauer Zahntechnik", "employees": 18, "industry": "dental lab"},
+  "dachdeckerei-hoffmeister.example": {"name": "Dachdeckerei Hoffmeister", "employees": 12, "industry": "roofing"},
+  "ferienhof-sonnenhang.example": {"name": "Ferienhof Sonnenhang", "employees": 6, "industry": "hospitality"},
+  "gessner-holzbau.example": {"name": "Gessner Holzbau", "employees": 35, "industry": "timber construction"},
+  "halemachinery.example": {"name": "Hale Machinery", "employees": 420, "industry": "machinery"},
+  "hausverwaltung-brandt.example": {"name": "Hausverwaltung Brandt", "employees": 9, "industry": "property management"},
+  "klein-printshop.example": {"name": "Klein Printshop", "employees": 4, "industry": "printing"},
+  "nordlicht-software.example": {"name": "Nordlicht Software", "employees": 60, "industry": "software"},
+  "sauer-kunststofftechnik.example": {"name": "Sauer Kunststofftechnik", "employees": 140, "industry": "plastics"},
+  "wolff-gruppe.example": {"name": "Wolff Gruppe", "employees": 850, "industry": "holding"}
+}

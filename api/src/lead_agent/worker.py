@@ -13,13 +13,16 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from typing import Any
 
+from .b2b import escalate_slow_hot_leads
 from .pipeline import RunResult, lease_until
 from .runtime import Runtime, build_runtime
 from .store import new_id, now_iso
 
 MAX_ATTEMPTS = 3
+ESCALATION_CHECK_S = 60
 log = logging.getLogger("lead_agent.worker")
 
 
@@ -105,9 +108,14 @@ class Worker:
         self._threads: list[threading.Thread] = []
 
     def _loop(self) -> None:
+        next_check = 0.0
         while not self._stop.is_set():
             try:
                 busy = run_once(self.rt)
+                if time.monotonic() >= next_check:  # speed to lead: hot leads waiting too long for a reply
+                    next_check = time.monotonic() + ESCALATION_CHECK_S
+                    escalate_slow_hot_leads(self.rt.store, self.rt.alerts,
+                                            self.rt.pipeline.client.speed_to_lead_minutes)
             except Exception:  # never let one bad job stop the worker; the lease brings the job back
                 log.exception("worker loop error")
                 busy = False
