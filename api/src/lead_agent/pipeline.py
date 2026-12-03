@@ -42,6 +42,7 @@ class RunResult:
     est_cost_usd: float = 0.0
     draft_text: str = ""
     tier_reasons: list[str] = field(default_factory=list)
+    usage: dict[str, int] = field(default_factory=dict)  # all model calls of this run: extraction + reply draft
 
     def public(self) -> dict[str, Any]:
         return {"message_id": self.message_id, "status": self.status, "run_id": self.run_id, "lead_id": self.lead_id,
@@ -185,6 +186,7 @@ class Pipeline:
         result = RunResult(message_id=message_id, status=status, run_id=run_id, lead_id=lead_id, tier=tier,
                            review_reasons=reasons, extraction=ex, match_target=match.target if match else None)
         cost = ex.est_cost_usd
+        draft_usage: dict[str, int] = {}
 
         if status == "review":
             self.store.insert("review_queue", {"id": new_id("rv"), "message_id": message_id, "lead_id": lead_id,
@@ -204,6 +206,7 @@ class Pipeline:
             if tier == "hot":
                 d = make_draft(ex.fields, ex.language, self.llm if self.system == "agent" else None, key)
                 cost += float(d["est_cost_usd"])
+                draft_usage = d["usage"]
                 result.draft_id = save_draft(self.store, lead_id, ex.language, d)
                 result.draft_text = d["subject"] + "\n" + d["body"]
                 self.store.audit("draft_created", {"lead_id": lead_id, "draft_id": result.draft_id,
@@ -211,10 +214,12 @@ class Pipeline:
         t = lap("route", t)
 
         result.est_cost_usd = cost
+        result.usage = {k: int(ex.usage.get(k, 0)) + int(draft_usage.get(k, 0))
+                        for k in {*ex.usage, *draft_usage}}
         self.store.insert("runs", {
             "id": run_id, "message_id": message_id, "mode": f"{self.system}/{self.settings.mode}",
             "started_at": now_iso(), "latency_ms": int((time.perf_counter() - t0) * 1000) + ex.model_latency_ms,
-            "stages": {**stages, "model_ms": ex.model_latency_ms}, "usage": ex.usage, "est_cost_usd": cost,
+            "stages": {**stages, "model_ms": ex.model_latency_ms}, "usage": result.usage, "est_cost_usd": cost,
             "outcome": result.status, "extraction_source": ex.source})
         self.store.update("messages", "id", message_id, status=result.status)
         return result

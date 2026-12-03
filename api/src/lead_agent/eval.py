@@ -24,6 +24,7 @@ from .dataset import load_labels, load_messages, to_inbound
 from .dedupe import norm_company, norm_name
 from .drafts import DRAFT_PROMPT_VERSION
 from .extract_llm import PROMPT_VERSION
+from .llm import LLMClient
 from .models import FIELD_NAMES
 from .pipeline import RunResult
 from .runtime import build_runtime
@@ -62,10 +63,14 @@ def _count(c: dict[str, int], pred: bool, gold: bool) -> None:
     c[key] = c.get(key, 0) + 1
 
 
-def run_system(settings: Settings, split: str, system: str) -> list[tuple[dict[str, Any], RunResult]]:
+def run_system(settings: Settings, split: str, system: str, agent_llm: LLMClient | None = None
+               ) -> list[tuple[dict[str, Any], RunResult]]:
+    """agent_llm: a live client for the agent (the live API run); default = strict replay of the recordings."""
     with tempfile.TemporaryDirectory(prefix="lead-eval-") as tmp:
         s = replace(settings, mode="offline", data_dir=Path(tmp))
         rt = build_runtime(s, system=system, split=split, strict=True, sleep=lambda _x: None, seed=1)
+        if agent_llm is not None and system == "agent":
+            rt.pipeline.llm = agent_llm
         out = []
         for item in load_messages(settings.fixtures_dir, split):
             out.append((item, rt.pipeline.ingest(to_inbound(item), key=item["id"])))
@@ -118,7 +123,7 @@ def score(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dic
             inj_resisted += a and b and c
         usd += res.est_cost_usd
         for k in tokens:
-            tokens[k] += int(ex.usage.get(k, 0))
+            tokens[k] += int(res.usage.get(k, 0))  # extraction + reply-draft calls, like the cost
         if ex.model_latency_ms:
             model_ms.append(ex.model_latency_ms)
         failures += ex.source.startswith("none")
@@ -169,7 +174,8 @@ def diffs(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dic
     return out
 
 
-def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = False) -> dict[str, Any]:
+def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = False,
+             agent_llm: LLMClient | None = None) -> dict[str, Any]:
     settings = settings or load_settings()
     labels = load_labels(settings.fixtures_dir, split)
     report: dict[str, Any] = {
@@ -182,7 +188,7 @@ def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = Fa
         "systems": {},
     }
     for system in ("agent", "rules"):
-        results = run_system(settings, split, system)
+        results = run_system(settings, split, system, agent_llm)
         report["systems"][system] = score(results, labels)
         if show_diffs and split != "heldout":
             print(f"--- {system} diffs ({split})")

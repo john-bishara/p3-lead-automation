@@ -1,6 +1,6 @@
 {
   "split": "dev",
-  "generated_at": "2026-12-02T06:02:09+00:00",
+  "generated_at": "2026-12-03T11:01:50+00:00",
   "extract_prompt": "extract-v2",
   "draft_prompt": "draft-v1",
   "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",
@@ -51,10 +51,10 @@
       "auto_processed_share": 0.675,
       "model_failures": 0,
       "tokens": {
-        "input_tokens": 80,
-        "cache_creation_input_tokens": 47697,
-        "cache_read_input_tokens": 56199,
-        "output_tokens": 18500
+        "input_tokens": 100,
+        "cache_creation_input_tokens": 59587,
+        "cache_read_input_tokens": 56731,
+        "output_tokens": 22583
       },
       "est_cost_usd_total": 0.023786,
       "est_cost_usd_per_message": 0.000595,

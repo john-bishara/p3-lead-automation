@@ -56,3 +56,11 @@ def test_ports_do_not_collide_with_sibling_projects() -> None:
     assert "127.0.0.1:8004:8004" in compose and "127.0.0.1:3004:3004" in compose
     pkg = json.loads((PROJECT_ROOT / "ui" / "package.json").read_text(encoding="utf-8"))
     assert "-p 3004" in pkg["scripts"]["dev"]
+
+
+def test_n8n_is_an_optional_pinned_localhost_only_compose_profile() -> None:
+    compose = (PROJECT_ROOT / "compose.yaml").read_text(encoding="utf-8")
+    n8n = compose[compose.index("\n  n8n:"):]
+    assert 'profiles: ["n8n"]' in n8n and "image: docker.n8n.io/n8nio/n8n:3.4.3" in n8n
+    assert '"127.0.0.1:5678:5678"' in n8n and "./integrations/n8n:/import:ro" in n8n
+    assert "LEAD_AGENT_REVIEWER_KEY" in compose[: compose.index("\n  n8n:")]

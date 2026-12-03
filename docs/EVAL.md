@@ -59,13 +59,40 @@ Dev (n = 40, tuned on, for reference): agent 0.993 field accuracy, 1.00 qualific
   dropped it and sent the lead to review instead of writing a wrong number to the CRM.
 
 ## Cost estimate
-ESTIMATE, not a bill (the recording used a flat-rate subscription): recorded token counts × the published list
-price of `claude-haiku-5-5` (USD per million tokens: input 0.10, output 0.50; cache write 0.20 and cache read 0.01,
-i.e. 2× and 0.1× input — these multipliers reproduce the CLI's own reported list-price cost). Held-out total:
-120 input, 67,171 cache-write, 86,460 cache-read and 28,062 output tokens (output includes the model's thinking)
-= **$0.034 for 60 messages**, i.e. $0.00057 per message or **$0.00066 per lead** (52 non-spam messages). Includes the
-reply-draft calls for hot leads. Token counts include the Claude Code CLI's own system-prompt overhead, so a direct
-API integration would likely be cheaper. 1,000 leads a month cost well under $1 in model tokens at list price.
+One method everywhere: **token counts × the published list price** of `claude-haiku-5-5` (USD per million tokens:
+input 0.10, output 0.50; cache write 0.20 and cache read 0.01, i.e. 2× and 0.1× input; these multipliers reproduce
+the CLI's own reported list-price cost). The same function (`api/src/lead_agent/cost.py`) produces every dollar figure
+in this file, in `docs/eval/*.json` and in the UI, and it counts **both** model calls per lead: the extraction call
+and, for hot leads, the reply-draft call. It is an ESTIMATE, not a bill (the recording used a flat-rate subscription).
+
+Held-out total: 148 input, 84,579 cache-write, 86,460 cache-read and 32,870 output tokens (output includes the
+model's thinking) = **$0.034 for 60 messages**, i.e. $0.00057 per message or **$0.00066 per lead** (52 non-spam
+messages). A test (`test_reported_tokens_reproduce_the_reported_cost`) recomputes the dollar figure from the reported
+token counts, so the two cannot drift apart again. Token counts include the Claude Code CLI's own system-prompt
+overhead, so a direct API integration is likely cheaper. 1,000 leads a month cost well under $1 in model tokens at
+list price.
+
+## Changes to the report files after the held-out run (disclosed)
+No code, prompt, label or recording that affects a result changed after the held-out run. The report files did:
+- **2026-12-02, 06:02 UTC** (`docs/eval/dev.json`, commit 135896f): the dev report was regenerated *after* the held-out
+  run (05:56 UTC) when the scorer's digit check (protocol step 4) was added. Only `generated_at` changed; every dev
+  number is identical.
+- **2026-12-03** (both files): the token totals were wrong. The dollar figure already included the reply-draft calls,
+  but the token counts listed only the extraction calls (the old table said 120 / 67,171 / 86,460 / 28,062, which
+  gives $0.028, not the $0.034 shown). The report now sums tokens over both calls. Every accuracy number and the
+  dollar figure are unchanged; only the token counts and `generated_at` changed.
+
+## Live API run (pending approval)
+The numbers above replay answers recorded through the Claude Code CLI. A second, cost-measured run calls the
+Anthropic Messages API directly on the same 60 held-out messages, with the same model, prompts and code:
+
+    uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
+
+Token counts then come from the API's own `usage` field, without the CLI's overhead. Expected cost about
+$0.03-0.05 (74 calls), hard cap $0.50; a refusal, an error or the cap turns that message into a model failure that
+fails closed to review. It writes `docs/eval/heldout-live-api.json` (aggregates only). **Status: not run yet; it waits
+for John's approval and an API key.** When it has run, its numbers go here next to the recorded ones; if they differ,
+both are reported.
 
 ## Not measured
 Real customer data, other industries, long email threads with attachments, voice notes, images, real CRM API

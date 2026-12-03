@@ -20,11 +20,11 @@ flowchart LR
   RT -- spam --> J[Junk]
   RT -- injection, no contact, other language,<br/>not a sale, invalid model output,<br/>low confidence, ambiguous match --> HR[Human review queue]
   RT -- clean --> CRM[CRM writer<br/>retry + backoff, idempotency ledger]
-  CRM --> HS[HubSpot adapter<br/>mocked HTTP]
-  CRM --> SH[Sheet adapter<br/>CSV, Google-Sheets columns]
+  CRM --> HS[HubSpot adapter<br/>mock or live private-app token]
+  CRM --> SH[Sheet adapter<br/>CSV or live Google Sheets]
   CRM -- gave up --> DL[Dead letter + alert<br/>replay button]
   CRM -- hot --> DR[Reply draft<br/>never sent]
-  DR -- human click: single-use token --> OB[(outbox/*.eml)]
+  DR -- signed, expiring, single-use token --> OB[(outbox/*.eml)]
   HR -- accept / junk / dismiss --> CRM
 ```
 
@@ -39,15 +39,16 @@ api/                         Python 3.12 + uv, package `lead_agent`
                              email / phone (E.164) normalisation
     extract_rules.py         deterministic baseline extractor (no model)
     extract_llm.py           prompt (message fenced as untrusted data), strict JSON schema, grounding checks
-    llm.py                   ClaudeCodeCLILLM (`claude -p --output-format json`, no tools) | RecordedLLM (replay);
-                             request log stores prompt hashes only
+    llm.py                   ClaudeCodeCLILLM (`claude -p --output-format json`, no tools) | RecordedLLM (replay) |
+                             AnthropicAPILLM (live evaluation only, hard cost cap); request log stores prompt hashes
     cost.py                  ESTIMATED cost = tokens x list price
     dedupe.py, scoring.py    contact matching; hot / warm / cold with reasons
     crm/                     base.py (CrmWriter: retries, idempotency ledger, dead letters, replay),
-                             hubspot.py (CRM v3 contacts shape + in-process mock with failure injection),
-                             sheets_csv.py (idempotent CSV sheet)
+                             hubspot.py (CRM v3 contacts client: mock with failure injection, or live token;
+                             401/403 permanent, 429/5xx/timeouts retried), sheets_csv.py (idempotent CSV sheet),
+                             sheets_google.py (Sheets v4 append with a service account, idempotent by lead id)
     reliability.py           backoff with full jitter, Retry-After, error classes, pseudonymiser, alerts
-    drafts.py                hot-lead reply drafts from validated fields only, output guard, approval tokens
+    drafts.py                hot-lead reply drafts from validated fields only, output guard, signed approval tokens
     pipeline.py              orchestrator + human review resolution
     store.py                 SQLite: messages, runs, leads, contacts, review_queue, drafts, approval_tokens,
                              dead_letters, alerts, idempotency, audit; retention purge
@@ -60,8 +61,10 @@ ui/                          Next.js (App Router, Tailwind), :3004, server-side 
 config/scoring.yaml          the sales team's qualification rules
 fixtures/dataset/            dev (40) and held-out (60) messages + labels; crm_seed/contacts.json (25)
 fixtures/llm_recordings/     real claude-cli answers per message (answer, model, usage, latency, prompt hash)
-integrations/n8n/            the same flow as an n8n workflow (approval wait before any send)
-scripts/                     record_claude_cli.py (resumable recorder), demo_local.py (no-Docker launcher)
+integrations/n8n/            main workflow + error workflow (see "n8n" below and docs/EXPLAIN.md)
+docs/archive/                the first, never-imported n8n export (history only, not validated)
+scripts/                     record_claude_cli.py (resumable recorder), demo_local.py (no-Docker launcher),
+                             validate_n8n.py (workflow checks, runs in CI), live_eval_api.py (paid run, needs approval)
 ```
 
 ## AI modes (`LEAD_AGENT_MODE`)
@@ -70,8 +73,10 @@ scripts/                     record_claude_cli.py (resumable recorder), demo_loc
 | `offline` (default) | Recorded real-model answers, matched by message key AND prompt hash. Messages without a recording get a deterministic stand-in labelled "mock" (demo only; the evaluation is strict and counts a missing recording as a failure). | tests, CI, Docker, demo |
 | `claude-cli` | One `claude -p --output-format json --tools "" --strict-mcp-config --no-session-persistence` call per request on the developer's own Claude Code subscription, in an empty temp directory. | local runs, recording |
 
-There is no API-key mode: no Anthropic / OpenAI API call exists in the code. A client deployment would add a
-provider client behind the same `LLMClient.complete()` interface.
+The app itself has no API-key mode. `AnthropicAPILLM` (official `anthropic` SDK, not a project dependency) exists
+only for the one cost-measured evaluation run in `scripts/live_eval_api.py`, which refuses to start without an
+explicit approval flag and a dollar cap. A client deployment would use a provider client behind the same
+`LLMClient.complete()` interface.
 
 ## What the model may and may not do
 - It returns one JSON object. Extra keys, wrong types or values outside the enums fail validation; the message goes
@@ -100,28 +105,42 @@ provider client behind the same `LLMClient.complete()` interface.
 ## MCP server
 `uv run --project api python -m lead_agent.mcp_server` (stdio). Read-only tools: `list_leads`, `get_lead`,
 `list_review_queue`, `list_dead_letters`, `list_drafts`, `get_metrics`, with emails and phones masked. One write
-tool, `approve_draft(draft_id, approval_token)`: the token is single-use, 15 minutes, bound to the draft's content,
-and is issued by the UI's Approve button. The MCP server has no tool that mints tokens, so an MCP client cannot
-approve on its own. In this demo the issuing endpoint is gated only by a click header that any HTTP client on
-localhost could send; production binds token issuing to the reviewer's SSO session.
+tool, `approve_draft(draft_id, approval_token)`: the token is signed (HMAC-SHA256), single-use, expiring and bound
+to the draft's content. It is minted only by `POST /api/drafts/{id}/approval-token`, which needs the reviewer key
+(added server-side by the UI proxy for the Approve button, or sent by n8n). The MCP server has no tool that mints
+tokens and does not know the key, so an MCP client cannot approve on its own.
 
 ## n8n
-`integrations/n8n/lead_automation.workflow.json`: form webhook -> API; mailbox poll every 5 minutes; route by
-outcome (review / dead letter / hot lead); hot leads wait, then send ONLY a draft a person approved (the send node is
-disabled until SMTP is configured); an Error Trigger raises an alert. WhatsApp goes directly to the API because the
-signature has to be checked on the raw body.
+Two workflows in `integrations/n8n/`, written for self-hosted n8n 3.4.3 (compose profile `n8n`):
+- **Main** (`lead_automation.workflow.json`): web-form webhook and IMAP mailbox trigger -> normalise into one shape
+  (the email is rebuilt as RFC 822 for the API) -> duplicate check -> `POST /api/score` (the API extracts, validates,
+  dedupes and qualifies, but does not write the CRM) -> route: **hot / warm or cold** go to HubSpot (create or update
+  contact, plus a note through the CRM v3 notes API) and a Google Sheet row; **review** posts to Slack. Hot leads with
+  a draft get an API approval token, and Slack shows a link to the Wait node's resume URL (signed by n8n) carrying
+  that token. The click resumes the workflow, which calls `POST /api/drafts/{id}/approve`; without a click the Wait
+  node times out after 24 h and the reply stays a draft.
+- **Error handler** (`lead_automation_errors.workflow.json`): an Error Trigger fetches the failed execution, finds the
+  lead and its original input, writes a dead letter through `POST /api/dead-letters/n8n` and posts the node, the
+  error and the lead id to Slack. Replaying that dead letter in the review UI re-sends the input to the n8n webhook.
+- Every node that calls out has node-level retries (3 tries, 2 s apart). n8n's own
+  credentials hold all keys; the files only reference credentials by name. `scripts/validate_n8n.py` enforces this in
+  CI. WhatsApp stays on the API because its signature has to be checked on the raw body.
+- Status: validated and tested offline, **not yet imported**; see `docs/N8N-IMPORT.md`.
 
 ## Going live (not done here; needs accounts)
-- HubSpot: a private-app token with `crm.objects.contacts.read/write`, the custom contact properties listed in
-  `crm/hubspot.py`, and an `httpx.Client(base_url="https://api.hubapi.com")` in `runtime.py`.
-- Google Sheets: a service account and `spreadsheets.values.append` in place of the CSV writer.
+- HubSpot: a private-app token with `crm.objects.contacts.read/write`, then `LEAD_AGENT_HUBSPOT=live` and
+  `LEAD_AGENT_HUBSPOT_TOKEN`. Our custom contact properties are off by default (`LEAD_AGENT_HUBSPOT_CUSTOM_PROPERTIES`).
+- Google Sheets: a service account with the sheet shared to it, then `LEAD_AGENT_SHEETS=live`, `LEAD_AGENT_SHEETS_ID`
+  and `LEAD_AGENT_GOOGLE_SA_FILE`.
+- Hosting and the remaining steps: `docs/DEPLOY.md`.
 - WhatsApp: a Meta app, a WhatsApp Business number, the app secret and verify token, and a public HTTPS URL.
 - Email: an IMAP client implementing `fetch_unseen()`.
 - Model: a provider client (with a DPA) behind `LLMClient`; the `claude-cli` mode is for local testing only.
 
 ## Limitations
 - Synthetic data, one fictional business, 100 messages; numbers are a mechanism check, not a market benchmark.
-- CRM, sheet, mailbox and WhatsApp are simulated in-process; real APIs have quirks (rate limits per portal,
-  property validation, media messages) that are not exercised.
+- CRM and sheet are simulated by default; the live clients are unit-tested but have not run against real accounts.
+  Mailbox and WhatsApp are simulated. Real APIs have quirks (rate limits per portal, property validation, media
+  messages) that are not exercised.
 - Single-process SQLite; the reviewer identity is a demo header (production needs SSO / RBAC).
 - The rules baseline was built and tuned on the same dev split as the prompt; both are compared on held-out only.
