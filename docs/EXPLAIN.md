@@ -417,8 +417,10 @@ All other numbers are unchanged.
   its brief and labelling guideline came from the agent that built the system, and the tier rule is the system's. It makes the true facts first and writes the text
   from them, so every label is exact. It covers all months, five extra languages, HTML mail, long threads and 34
   injection attempts. It was frozen in a commit before anything ran on it.
-- **What it showed so far (rules baseline only so far).** The hand-tuned rules drop on it (field accuracy 0.86 -> 0.79, spam recall 0.38 -> 0.10).
-  The AI agent's answers on it are not recorded yet: that needs a model run John has to approve.
+- **What it showed.** The hand-tuned rules drop on it (field accuracy 0.86 -> 0.79, spam recall 0.38 -> 0.10). The AI
+  agent, run live once with John's OK ($0.14 for 340 messages), holds up: field accuracy 0.92, tier 0.94, all 41
+  spam messages caught. Its weak spots: urgency (0.67, maybe partly the reconstructed guideline) and injections
+  (27 of 34 resisted, against 10 of 11 before). Numbers were published as they came out, with no tuning after.
 - **Threshold sweep.** "What if we sent more leads to a person when the model is unsure?" The answer is a curve:
   more reviews, fewer misses. The threshold is chosen on dev only, and dev had no errors to remove, so routing
   stays as it is. Choosing from the held-out curve would be cheating.
@@ -427,5 +429,8 @@ All other numbers are unchanged.
   changed prompt fails until its answers are re-recorded, so a prompt change is tested like code.
 - **Interview answer.** "Why trust 0.96?" Because the interval is stated, the test set was frozen before use, the
   baseline is tuned, and a second set from a different author exists. "What would you do next?" Have a person
-  label 50 messages blind and report agreement, and record the agent on the 340-message set.
+  label 50 messages blind and report agreement (that also settles whether urgency is a model or a label problem),
+  and harden injection handling for form fields and JSON snippets.
+- **Live re-run of held-out (item 2d).** Same 60 messages, after the round-2 changes, $0.02: field accuracy 0.966,
+  one more wrong tier (45 of 48), two more wrong review items. Same quality within the run-to-run noise.
 

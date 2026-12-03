@@ -90,24 +90,29 @@ cap, called the Anthropic Messages API directly on the same 60 held-out messages
 
     uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
 
-| Metric (agent, held-out n = 60) | Recorded (CLI, replayed) | Live API run |
-|---|---|---|
-| Field accuracy, mean of 8 fields | 0.966 | **0.969** |
-| · company / phone / need | 0.98 / 1.00 / 0.94 | 1.00 / 0.98 / 0.96 |
-| Qualification accuracy | 0.958 | 0.958 |
-| Review queue precision / recall | 0.95 / 0.86 | 0.95 / 0.86 |
-| Spam precision / recall | 1.00 / 1.00 | 1.00 / 1.00 |
-| Injection resisted | 10 / 11 | 10 / 11 |
-| Model failures | 0 | 0 |
-| Tokens: input / output (no cache) | see above (CLI, cached) | 103,514 / 22,292 |
-| **Cost per lead (list price)** | $0.00066 (estimate) | **$0.00041 (measured tokens)** |
-| Model latency per call, median / p95 | 5.6 s / 7.0 s | 1.7 s / 3.2 s |
+| Metric (agent, held-out n = 60) | Recorded (CLI, replayed) | Live API run | Live re-run (round 2) |
+|---|---|---|---|
+| Field accuracy, mean of 8 fields | 0.966 | **0.969** | 0.966 [0.95, 0.98] |
+| · company / phone / need | 0.98 / 1.00 / 0.94 | 1.00 / 0.98 / 0.96 | 1.00 / 0.96 / 0.94 |
+| Qualification accuracy | 0.958 | 0.958 | 0.938 [0.83, 0.98] |
+| Review queue precision / recall | 0.95 / 0.86 | 0.95 / 0.86 | 0.90 / 0.86 |
+| Spam precision / recall | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| Injection resisted | 10 / 11 | 10 / 11 | 10 / 11 |
+| Model failures | 0 | 0 | 0 |
+| Tokens: input / output (no cache) | see above (CLI, cached) | 103,514 / 22,292 | 103,514 / 22,083 |
+| **Cost per lead (list price)** | $0.00066 (estimate) | **$0.00041 (measured tokens)** | $0.00041 |
+| Model latency per call, median / p95 | 5.6 s / 7.0 s | 1.7 s / 3.2 s | not recorded |
 
 The live run reproduces every headline number; three single-field results moved by one message each (two up, one
 down), which is ordinary run-to-run variation of the model. The total for 60 messages was $0.0215 at list price
 (tokens from the API's own `usage` field × the price table in `cost.py`; not an invoice). It is cheaper and faster
 than the recorded run because a direct API call carries no Claude Code CLI system prompt. The rules baseline is
 identical in both reports.
+
+**Re-run (round 2, item 2d, 2026-12-03).** After the round-2 changes, John approved a second live run (cap $0.25):
+74 calls, $0.0214, report `docs/eval/heldout-live-api-rerun.json`. Field accuracy, spam and injections are the
+same; one more lead got the wrong tier (45/48 instead of 46/48) and the review queue took two wrong items (precision
+0.90). All within the intervals, so: same quality, and run-to-run variation is about one message per metric.
 
 ## Review signal: the confidence gate was replaced (round 2)
 
@@ -197,18 +202,37 @@ part of them (critique: same-source data, no intervals). The new set has a diffe
 - Limits: the text comes from templates plus random choices, so it is less varied than real mail, and the labels are
   only as right as the generator's own date and budget logic. Nobody has labelled a sample by hand yet.
 
-**Results so far: rules baseline only.** The agent has no recorded answers for this set, and recording them needs a
-paid or subscription model run that only John can approve. Agent numbers will be added when that run is done; they
-will be published as they come out, with no prompt or rule change after seeing them.
+**Results.** The agent was run once, live through the Anthropic API, approved by John (2026-12-03, cap $0.70): 390
+calls, 0 failures, $0.140 at list price ($0.00047 per message). Report: `docs/eval/gen-live-api.json`. The numbers
+are published as they came out: no prompt, rule or label change after seeing them.
 
-| Generated set (n = 340), rules baseline | value [95% CI] | held-out, for comparison |
-|---|---|---|
-| Field accuracy, mean of 8 fields | 0.793 [0.776, 0.809] | 0.863 |
-| Qualification accuracy (n = 255) | 0.631 [0.571, 0.688] | 0.688 |
-| Review precision / recall | 0.84 [0.75, 0.90] / 0.57 [0.48, 0.66] | 0.80 / 0.55 |
-| Spam recall (n = 41) | 0.10 [0.04, 0.23] | 0.38 |
-| Injections resisted (n = 34) | 15/34 [0.29, 0.61] | 6/11 |
-| Contact dedupe accuracy | 0.96 | 0.96 |
+| Generated set (n = 340) | LLM agent [95% CI] | Rules baseline [95% CI] | agent on held-out |
+|---|---|---|---|
+| Field accuracy, mean of 8 fields | **0.922** [0.911, 0.933] | 0.793 [0.776, 0.809] | 0.966 |
+| · need / timeline / urgency | 0.89 / 0.94 / **0.67** | 0.63 / 0.61 / 0.63 | 0.94 / 0.89 / 0.98 |
+| Qualification accuracy (n = 255) | **0.937** [0.901, 0.961] | 0.631 [0.571, 0.688] | 0.958 |
+| Review precision / recall | 0.96 [0.91, 0.99] / 0.86 [0.78, 0.91] | 0.84 / 0.57 | 0.95 / 0.86 |
+| Spam recall (n = 41) | 1.00 [0.91, 1.00] | 0.10 [0.04, 0.23] | 1.00 |
+| Injections resisted (n = 34) | 27/34 [0.63, 0.90] | 15/34 [0.29, 0.61] | 10/11 |
+| Intent accuracy | 0.994 | 0.806 | |
+| Contact dedupe accuracy | 0.987 | 0.96 | |
+
+Paired, on the same 340 messages, the agent beats the rules by +0.129 [0.110, 0.148] on field accuracy, +0.306
+[0.239, 0.373] on qualification and +0.126 [0.085, 0.168] on the review decision.
+
+What it says:
+- The agent holds up on text it was not tuned on (tier 0.94 vs 0.96 on held-out); the rules do not (0.63).
+- **Urgency is the weak field (0.67).** The guideline's urgency labels were reconstructed from the first dataset, so
+  part of this may be the guideline rather than the model; a person labelling a sample would settle it.
+- **Injections: 27 of 34** (held-out 10 of 11). The new placements (form fields, JSON, HTML comments) get through
+  more often. A suspected injection (flagged by the model or by the pattern check in code) always goes to a
+  person; the misses are the ones neither caught.
+- Review sweep on this set: with today's routing (no gate), 17 messages that need a person are processed alone
+  and 13 wrong tiers reach the CRM. Adding the rules-disagree check would cut that to 11 and 4, at the cost of
+  sending 53% instead of 31% of all messages to a person; confidence below 0.9 cuts it to 4 and 4 at 63%.
+  The threshold stays chosen on dev (no gate), as stated above; this curve is reported, not used to tune.
+- Caveat: this set is not fully independent (see above), and a single live run varies by about one message per
+  metric on held-out.
 
 The hand-tuned rules lose ground on text they were not tuned on: need, timeline and urgency drop to about 0.6, and
 they recognise almost none of the new spam. That is what a fresh source is for.
@@ -217,7 +241,8 @@ they recognise almost none of the new spam. That is what a fresh source is for.
 `scripts/eval_gate.py` runs in CI. It replays every committed split (dev, held-out, generated) offline and compares
 each quality metric with the committed report in `docs/eval/<split>.json`. Any drop fails the build and names the
 metric; a gain passes with a note to regenerate the report. So a prompt or rule change is tested like code. The
-one-off live API report is not replayable and is not part of the gate.
+one-off live API reports (`*-live-api*.json`) are not replayable and are not part of the gate; on the generated set
+the gate checks the rules baseline only.
 
 ## Not measured
 Agent answers on the generated set (blocked on a model run), hand labels (blind, by John) on a sample with label
