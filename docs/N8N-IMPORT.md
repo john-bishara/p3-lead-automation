@@ -1,8 +1,9 @@
 # Import and test the n8n workflows
 
-Status: **not yet imported into a running n8n.** The files pass `scripts/validate_n8n.py` and the repo's tests
-(structure, approval gate, Code-node JavaScript run in Node.js), but nobody has imported them into n8n yet. Until
-the test below has been run and its results recorded here, do not describe the workflow as working.
+Status: **imported and tested on 2026-12-03** (self-hosted n8n 3.4.3, real HubSpot test portal, Google Sheet,
+Slack and Gmail test inbox, 5 synthetic test leads). All 5 tests passed; see
+[Results of the import test](#results-of-the-import-test-2026-12-03) at the end. The files also pass
+`scripts/validate_n8n.py` and the repo's tests.
 
 Two files in `integrations/n8n/`:
 
@@ -233,3 +234,24 @@ re-exports the workflow, and only then does the README say it ran.
   writer, not by n8n. With the defaults that is the mock HubSpot and the CSV sheet, so it does **not** reach your
   real HubSpot and sheet. To change that, run the API with `LEAD_AGENT_HUBSPOT=live` and `LEAD_AGENT_SHEETS=live`
   (see `.env.example`); handing accepted reviews back to n8n is a possible next step.
+
+## Results of the import test (2026-12-03)
+
+Setup: `docker compose --profile n8n up --build -d`, the CLI import (step 3, ids and the error-workflow link kept),
+then `scripts/setup_n8n.py` (6 credentials created, nodes bound, sheet id set, both workflows published). HubSpot:
+an EU test portal with a service key. Evidence: n8n's execution log (execution ids below); no screenshots were
+taken, so S1-S13 are not in the repo.
+
+| Test | Result | n8n executions |
+|---|---|---|
+| 1 hot lead (DE), approval | **Pass.** Scored hot; HubSpot contact + note, sheet row, Slack message with the approval link; the execution waited; after the click: draft approved, "reply approved" in Slack. | 2 |
+| 2 hot lead (EN), no click | **Pass.** Same path; waits for the click as intended. | 3 |
+| 3 prompt injection | **Pass.** Route review ("possible prompt injection"), Slack review message, nothing written to HubSpot or the sheet. | 4 |
+| 4 duplicate | **Pass.** Stopped at Duplicate check with 0 items; nothing written. | 5 |
+| 5 CRM error + replay | **Pass.** Token set to `wrong-token`: the HubSpot node failed (5.6 s, which fits its 3 tries 2 s apart; the try count itself is not in the log); the error workflow fetched the execution, wrote a dead letter to the API and posted the Slack failure alert. Real token back, **Replay** in the review UI: a new execution created the contact, the note and the sheet row; the dead letter shows "replayed". | 6, 7, 8 |
+
+Found and fixed during the test: on its first poll the IMAP trigger read two unread notices from the mail
+provider's no-reply addresses in the fresh test inbox, and they became a warm and a cold lead in HubSpot and the
+sheet (they have to be deleted by hand). Mail from no-reply, do-not-reply, bounce, postmaster and mailer-daemon senders
+is now junk without a model call (route `junk`, dropped by the router); checked live after the fix (execution 9).
+
