@@ -96,7 +96,7 @@ explicit approval flag and a dollar cap. A client deployment would use a provide
 - **Outbox and worker.** A channel message is stored together with its job in one transaction, so a stored
   message always has a job. Inline mode (default) runs the job in the request; `LEAD_AGENT_WORKER=background`
   answers "queued" at once and worker threads run the model call and the CRM writes. A job holds a 15-minute lease;
-  if its worker dies, another worker takes it over. After 3 take-overs, or if the lead was already stored, the job
+  if its worker dies, another worker takes it over. After 3 interrupted attempts, or if the lead was already stored, the job
   becomes a dead letter with an alert. `POST /api/score` (n8n) always runs inline, because n8n waits for the result.
 - **Retries.** Timeouts, connection errors, 429 and 5xx are retried with exponential backoff and full jitter
   (Retry-After honoured); 4xx are permanent. Defaults: 4 attempts, 0.5 s base, 8 s cap.

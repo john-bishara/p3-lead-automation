@@ -289,17 +289,26 @@ CRM (with retries). A slow model or CRM made the sender wait. If the process die
   - Background (`LEAD_AGENT_WORKER=background`): the request answers "queued" at once, and worker threads (started
     with the API, or alone with `python -m lead_agent.worker`) do the model call and the CRM writes.
 - **Lease.** A worker that takes a job gets a 15-minute lease. If it dies, the lease runs out and another worker
-  takes the job over. Two workers can never take the same job, because taking it is a single database statement.
+  takes the job over. Taking a job is a single database statement, so two workers never hold the same job at the
+  same time. If a "dead" worker was only slow and finishes late, the take-over count acts as a fencing token: it
+  cannot close the new holder's job, and if the other worker already stored the lead, the late run stops quietly
+  instead of reporting a failure. In that rare case the model is called twice (the lease is 15 minutes, far longer
+  than a normal run).
+- **Retries reuse the job.** A failed message that arrives again, or a dead-letter replay, takes its job back with
+  a fresh lease before running, so a crash during a retry is also picked up.
 - **Giving up safely.**
-  - After 3 take-overs, the job becomes a dead letter with an alert, so a person decides.
+  - After 3 interrupted attempts, the job becomes a dead letter with an alert, so a person decides.
   - If the dead worker had already stored the lead, the job is not run again: scoring twice could write twice.
-    Instead it becomes a dead letter with the note "check the CRM write before replaying".
+    Instead it becomes a dead letter that asks a person to check the lead reached the CRM, then dismiss it.
 - **n8n.** `POST /api/score` always runs inline, because n8n waits for the score.
 
 **How it is tested.** `api/tests/test_worker.py` covers:
 - "queued", then processed by the worker exactly once;
 - the message and its job rolling back together;
 - two workers never getting the same job;
+- a late worker unable to close the new holder's job, and stopping quietly when it lost the race;
+- a retried failed message reopening its job;
+- background mode retrying a failed redelivery like inline mode;
 - a dead worker's job being taken over after its lease;
 - the give-up rules;
 - inline mode recording a finished job;

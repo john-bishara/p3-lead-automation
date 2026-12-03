@@ -117,3 +117,71 @@ def test_the_worker_thread_drains_the_queue(brt: Runtime) -> None:
     finally:
         w.stop()
     assert brt.store.one("SELECT COUNT(*) AS n FROM leads")["n"] == 3
+
+
+def test_a_worker_whose_lease_ran_out_cannot_close_the_new_holders_job(brt: Runtime) -> None:
+    message_id = brt.pipeline.accept(form(10)).message_id
+    first = claim(brt)
+    with brt.store.tx() as c:
+        c.execute("UPDATE jobs SET lease_until = '2000-01-01T00:00:00+00:00'")
+    second = claim(brt)  # took over: the first worker is presumed dead but is in fact still running
+    assert first and second and second["attempts"] == first["attempts"] + 1
+    msg = brt.pipeline.stored_message(message_id)
+    assert msg is not None
+    brt.pending[message_id] = msg
+    brt.pipeline.process(message_id, msg, True, message_id, token=second["attempts"])  # the new holder finishes
+    out = brt.pipeline.process(message_id, msg, True, message_id, token=first["attempts"])  # the old one, late
+    assert out.status == "duplicate"  # it lost the race on the lead: no failure, no dead letter
+    assert brt.store.one("SELECT COUNT(*) AS n FROM dead_letters")["n"] == 0
+    assert brt.store.one("SELECT COUNT(*) AS n FROM leads")["n"] == 1
+    assert brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"] != "failed"
+
+
+def test_a_late_worker_does_not_close_a_job_it_no_longer_holds(brt: Runtime) -> None:
+    message_id = brt.pipeline.accept(form(11)).message_id
+    first = claim(brt)
+    with brt.store.tx() as c:
+        c.execute("UPDATE jobs SET lease_until = '2000-01-01T00:00:00+00:00'")
+    second = claim(brt)
+    assert first and second
+    brt.pipeline._close_job(message_id, first["attempts"])
+    assert brt.store.one("SELECT status FROM jobs")["status"] == "running"  # still the second worker's
+
+
+def test_a_retried_failed_message_reopens_its_job(rt: Runtime, monkeypatch: Any) -> None:
+    from lead_agent.runtime import receive
+
+    msg = form(12)
+    real = rt.pipeline._run
+    monkeypatch.setattr(rt.pipeline, "_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert receive(rt, msg)["status"] == "failed"
+    calls: dict[str, Any] = {}
+
+    def spy(*a: Any, **k: Any) -> Any:
+        calls["job"] = rt.store.one("SELECT status, attempts FROM jobs")
+        return real(*a, **k)
+
+    monkeypatch.setattr(rt.pipeline, "_run", spy)
+    assert receive(rt, form(12))["status"] != "failed"  # the same delivery again
+    assert calls["job"] == {"status": "running", "attempts": 2}  # held (with a lease) while it ran
+    assert rt.store.one("SELECT status, attempts FROM jobs") == {"status": "done", "attempts": 2}
+
+
+def test_background_mode_retries_a_failed_redelivery_like_inline_mode(brt: Runtime, monkeypatch: Any) -> None:
+    message_id = brt.pipeline.accept(form(13)).message_id
+    monkeypatch.setattr(brt.pipeline, "_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert run_once(brt)
+    assert brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"] == "failed"
+    assert brt.pipeline.accept(form(13)).status == "queued"
+    assert brt.store.one("SELECT status FROM jobs")["status"] == "queued"
+
+
+def test_giving_up_writes_the_dead_letter_with_the_job_and_keeps_a_stored_leads_status(brt: Runtime) -> None:
+    message_id = brt.pipeline.accept(form(14)).message_id
+    assert run_once(brt)
+    status = brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"]
+    with brt.store.tx() as c:
+        c.execute("UPDATE jobs SET status = 'running', lease_until = '2000-01-01'")
+    assert run_once(brt)
+    assert brt.store.one("SELECT status FROM messages WHERE id = ?", (message_id,))["status"] == status
+    assert brt.store.one("SELECT COUNT(*) AS n FROM dead_letters WHERE message_id = ?", (message_id,))["n"] == 1
