@@ -355,3 +355,19 @@ def test_a_successful_retry_closes_the_pipeline_dead_letter(client: Any, rt: Run
     assert score(client, rt, body).status_code == 500
     assert score(client, rt, {**body, "request_id": "exec-9:0"}).status_code == 200  # n8n's next try
     assert [d["status"] for d in client.get("/api/dead-letters").json()] == ["replayed"]
+
+
+def test_a_lead_where_the_rules_give_another_tier_shows_the_flag(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    import lead_agent.pipeline as pl
+
+    real = pl.qualify
+    calls = {"n": 0}
+
+    def second_call_says_cold(fields: Any, rules: Any) -> Any:  # 1st: the agent's fields; 2nd: the rules' fields
+        calls["n"] += 1
+        return ("cold", ["test"]) if calls["n"] == 2 else real(fields, rules)
+
+    monkeypatch.setattr(pl, "qualify", second_call_says_cold)
+    lead_id = score(client, rt, {"channel": "form", "form": HOT_FORM}).json()["lead_id"]
+    issues = client.get(f"/api/leads/{lead_id}").json()["lead"]["issues"]
+    assert "rules baseline disagrees on the tier (rules: cold)" in issues

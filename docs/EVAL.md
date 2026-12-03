@@ -109,6 +109,29 @@ down), which is ordinary run-to-run variation of the model. The total for 60 mes
 than the recorded run because a direct API call carries no Claude Code CLI system prompt. The rules baseline is
 identical in both reports.
 
+## Review signal: the confidence gate was replaced (round 2)
+
+The pipeline used to send a lead to review when the model's self-reported confidence was below 0.6. In all 100
+recorded answers that confidence was never below 0.6 (lowest: exactly 0.6), so the gate never fired. It is removed.
+Removing it changed no number in either report.
+
+Its replacement was chosen on **dev only**, before any held-out number was computed (DECISIONS 22): the rules baseline
+scores the same message, and if it gives another tier, the lead carries the flag "rules baseline disagrees on the
+tier". On dev the agent made no tier mistake on the 23 leads it processed on its own, so the flag (4 leads) had
+nothing to catch. Sending flagged leads to review would have added 17% reviews for no measured gain, so the flag is
+shown on the lead but does **not** change the route.
+
+| Leads processed without review | dev | held-out |
+|---|---|---|
+| processed automatically | 23 | 34 |
+| flagged by the rules cross-check | 4 | 11 |
+| agent tier mistakes | 0 | 2 |
+| of those, flagged | 0 | 1 |
+
+On held-out the flag caught 1 of the agent's 2 tier mistakes and flagged 10 correct leads. That is too weak to route
+on, which supports leaving it out of routing. Two mistakes are too few to choose a threshold from; the bigger eval set
+(planned) is where a review signal can be measured properly.
+
 ## Not measured
 Real customer data, other industries, long email threads with attachments, voice notes, images, real CRM API
 behaviour, and model drift over time. Re-run the recorder on the client's own anonymised sample before go-live.

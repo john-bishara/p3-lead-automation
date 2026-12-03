@@ -75,3 +75,15 @@ def test_compose_builds() -> None:
         pytest.skip("docker engine not running")
     r = subprocess.run(["docker", "compose", "build"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr[-2000:]
+
+
+def test_the_rules_cross_check_flags_a_lead_but_does_not_route_it() -> None:
+    """The old gate (self-reported confidence < 0.6) never fired. Its replacement is a measured cross-check: the rules
+    baseline scores the same message; a different tier is shown on the lead, not used for routing (DECISIONS 22)."""
+    from lead_agent.eval import run_system
+
+    s = load_settings()
+    results = {item["id"]: res for item, res in run_system(s, "dev", "agent")}
+    r = results["dev-008"]  # dev only: the agent says hot, the rules say warm
+    assert r.tier == "hot" and r.rules_tier == "warm" and r.status == "crm_written"
+    assert not any("confidence" in reason for res in results.values() for reason in res.review_reasons)

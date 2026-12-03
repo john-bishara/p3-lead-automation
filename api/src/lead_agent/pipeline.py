@@ -41,6 +41,7 @@ class RunResult:
     match_target: str | None = None
     est_cost_usd: float = 0.0
     handoff_dead_letter_id: str | None = None  # set when the lead still has to be handed to n8n (runtime sends it)
+    rules_tier: str | None = None  # agent only: the tier the rules baseline gives the same message (a cross-check)
     draft_text: str = ""
     tier_reasons: list[str] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)  # all model calls of this run: extraction + reply draft
@@ -99,8 +100,6 @@ class Pipeline:
         dropped = [i for i in ex.issues if i.startswith(("email", "phone"))]
         if dropped:
             reasons.append("contact detail could not be verified")
-        if self.system == "agent" and ex.confidence < self.rules.review_confidence_below:
-            reasons.append(f"low model confidence ({ex.confidence:.2f})")
         if ambiguous:
             reasons.append("ambiguous match with an existing contact (name only)")
         return reasons
@@ -270,6 +269,16 @@ class Pipeline:
         t = lap("dedupe", t)
         tier, tier_reasons = (None, []) if is_spam or ex.intent != "sales_inquiry" else qualify(ex.fields, self.rules)
         reasons = self._review_reasons(ex, msg, rule_injection, bool(match and match.ambiguous))
+        issues = list(ex.issues)
+        rules_tier = None
+        if self.system == "agent" and tier is not None:
+            # Cross-check (replaces the old self-reported-confidence gate, which never fired): the deterministic
+            # rules baseline scores the same message. A different tier is shown on the lead, not used for routing;
+            # see docs/EVAL.md ("Review signal") for why and how often it is right.
+            rx = rules_extract(msg)
+            rules_tier = qualify(rx.fields, self.rules)[0] if rx.intent == "sales_inquiry" else None
+            if rules_tier != tier:
+                issues.append(f"rules baseline disagrees on the tier (rules: {rules_tier or 'no tier'})")
         t = lap("qualify", t)
 
         lead_id = new_id("lead")
@@ -278,11 +287,12 @@ class Pipeline:
             "id": lead_id, "message_id": message_id, "run_id": run_id,
             "contact_match": match.target if match else None, "match_method": match.method if match else None,
             "fields": ex.fields.model_dump(), "intent": ex.intent, "language": ex.language, "tier": tier,
-            "reasons": tier_reasons, "confidence": ex.confidence, "issues": ex.issues,
+            "reasons": tier_reasons, "confidence": ex.confidence, "issues": issues,
             "crm_status": {"junk": "not_written (spam)", "review": "waiting_for_review"}.get(status, "pending"),
             "created_at": now_iso()})
         result = RunResult(message_id=message_id, status=status, run_id=run_id, lead_id=lead_id, tier=tier,
-                           review_reasons=reasons, extraction=ex, match_target=match.target if match else None)
+                           review_reasons=reasons, extraction=ex, match_target=match.target if match else None,
+                           rules_tier=rules_tier)
         cost = ex.est_cost_usd
         draft_usage: dict[str, int] = {}
 

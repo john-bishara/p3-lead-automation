@@ -1,6 +1,6 @@
 {
   "split": "dev",
-  "generated_at": "2026-12-03T11:01:50+00:00",
+  "generated_at": "2026-12-03T17:46:57+00:00",
   "extract_prompt": "extract-v2",
   "draft_prompt": "draft-v1",
   "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",
@@ -60,7 +60,13 @@
       "est_cost_usd_per_message": 0.000595,
       "est_cost_usd_per_lead": 0.00068,
       "model_latency_ms_median": 5268,
-      "model_latency_ms_p95": 7064
+      "model_latency_ms_p95": 7064,
+      "rules_cross_check": {
+        "auto_leads": 23,
+        "flagged": 4,
+        "tier_errors": 0,
+        "tier_errors_flagged": 0
+      }
     },
     "rules": {
       "messages": 40,
