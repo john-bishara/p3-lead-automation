@@ -1,0 +1,249 @@
+{
+  "name": "Inbound Lead & Inbox Automation (Sonnenfeld demo)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Same flow as the API, orchestrated in n8n\n- Website form -> webhook -> Lead Agent API (validation, scoring, CRM write with retries / dead letters).\n- Mailbox: polled every 5 minutes.\n- WhatsApp: Meta posts DIRECTLY to the API (/api/webhooks/whatsapp), because the HMAC signature must be checked on the raw body.\n- Hot leads get a draft reply. n8n waits; the reply is sent ONLY if a person approved it in the Lead Desk UI. The send node is disabled until SMTP is configured.\n- Any node error -> Error Trigger -> alert.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "b1f6f7e0-0001-4c1a-9a00-000000000001",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-420, -260]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-form",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b1f6f7e0-0002-4c1a-9a00-000000000002",
+      "name": "Website form (webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "lead-form"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8004/api/webhooks/form",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "retry": { "maxTries": 3, "waitBetweenTries": 2000 }
+        }
+      },
+      "id": "b1f6f7e0-0003-4c1a-9a00-000000000003",
+      "name": "Ingest form lead (Lead Agent API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] }
+      },
+      "id": "b1f6f7e0-0004-4c1a-9a00-000000000004",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8004/api/mailbox/poll",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "b1f6f7e0-0005-4c1a-9a00-000000000005",
+      "name": "Poll mailbox (Lead Agent API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 220]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      },
+      "id": "b1f6f7e0-0006-4c1a-9a00-000000000006",
+      "name": "One item per email",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [460, 220]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.status }}", "rightValue": "review", "operator": { "type": "string", "operation": "equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "needs review"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.status }}", "rightValue": "crm_failed", "operator": { "type": "string", "operation": "equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "dead letter"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.draft_id }}", "rightValue": "", "operator": { "type": "string", "operation": "notEmpty", "singleValue": true } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hot lead with draft"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "b1f6f7e0-0007-4c1a-9a00-000000000007",
+      "name": "Route by outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {},
+      "id": "b1f6f7e0-0008-4c1a-9a00-000000000008",
+      "name": "Notify sales: review needed (connect Slack/Teams)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [960, -100]
+    },
+    {
+      "parameters": {},
+      "id": "b1f6f7e0-0009-4c1a-9a00-000000000009",
+      "name": "Notify ops: CRM write dead-lettered (connect Slack/Teams)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [960, 40]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "minutes"
+      },
+      "id": "b1f6f7e0-0010-4c1a-9a00-000000000010",
+      "name": "Wait for human approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [960, 180],
+      "webhookId": "wait-approval"
+    },
+    {
+      "parameters": {
+        "url": "=http://api:8004/api/drafts?status=approved",
+        "options": {}
+      },
+      "id": "b1f6f7e0-0011-4c1a-9a00-000000000011",
+      "name": "Fetch approved drafts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            { "leftValue": "={{ $json.id }}", "rightValue": "={{ $('Route by outcome').item.json.draft_id }}", "operator": { "type": "string", "operation": "equals" } },
+            { "leftValue": "={{ $json.status }}", "rightValue": "approved", "operator": { "type": "string", "operation": "equals" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1f6f7e0-0012-4c1a-9a00-000000000012",
+      "name": "Approved by a person?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1400, 180]
+    },
+    {
+      "parameters": {
+        "fromEmail": "anfrage@sonnenfeld-energie.example",
+        "toEmail": "={{ $json.fields.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "b1f6f7e0-0013-4c1a-9a00-000000000013",
+      "name": "Send approved reply (disabled until SMTP is configured)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1640, 120],
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "id": "b1f6f7e0-0014-4c1a-9a00-000000000014",
+      "name": "Not approved: nothing is sent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1640, 260]
+    },
+    {
+      "parameters": {},
+      "id": "b1f6f7e0-0015-4c1a-9a00-000000000015",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 460]
+    },
+    {
+      "parameters": {},
+      "id": "b1f6f7e0-0016-4c1a-9a00-000000000016",
+      "name": "Alert: workflow failed (connect Slack/Teams/email)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [240, 460]
+    }
+  ],
+  "connections": {
+    "Website form (webhook)": { "main": [[{ "node": "Ingest form lead (Lead Agent API)", "type": "main", "index": 0 }]] },
+    "Ingest form lead (Lead Agent API)": { "main": [[{ "node": "Route by outcome", "type": "main", "index": 0 }]] },
+    "Every 5 minutes": { "main": [[{ "node": "Poll mailbox (Lead Agent API)", "type": "main", "index": 0 }]] },
+    "Poll mailbox (Lead Agent API)": { "main": [[{ "node": "One item per email", "type": "main", "index": 0 }]] },
+    "One item per email": { "main": [[{ "node": "Route by outcome", "type": "main", "index": 0 }]] },
+    "Route by outcome": {
+      "main": [
+        [{ "node": "Notify sales: review needed (connect Slack/Teams)", "type": "main", "index": 0 }],
+        [{ "node": "Notify ops: CRM write dead-lettered (connect Slack/Teams)", "type": "main", "index": 0 }],
+        [{ "node": "Wait for human approval", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Wait for human approval": { "main": [[{ "node": "Fetch approved drafts", "type": "main", "index": 0 }]] },
+    "Fetch approved drafts": { "main": [[{ "node": "Approved by a person?", "type": "main", "index": 0 }]] },
+    "Approved by a person?": {
+      "main": [
+        [{ "node": "Send approved reply (disabled until SMTP is configured)", "type": "main", "index": 0 }],
+        [{ "node": "Not approved: nothing is sent", "type": "main", "index": 0 }]
+      ]
+    },
+    "Error Trigger": { "main": [[{ "node": "Alert: workflow failed (connect Slack/Teams/email)", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": [{ "name": "portfolio-demo" }]
+}

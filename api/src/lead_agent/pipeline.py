@@ -41,6 +41,7 @@ class RunResult:
     match_target: str | None = None
     est_cost_usd: float = 0.0
     draft_text: str = ""
+    tier_reasons: list[str] = field(default_factory=list)
 
     def public(self) -> dict[str, Any]:
         return {"message_id": self.message_id, "status": self.status, "run_id": self.run_id, "lead_id": self.lead_id,
@@ -103,7 +104,10 @@ class Pipeline:
         return reasons
 
     # -------------------------------------------------------------------------------------------- run
-    def ingest(self, msg: InboundMessage, key: str | None = None, actor: str = "system") -> RunResult:
+    def ingest(self, msg: InboundMessage, key: str | None = None, actor: str = "system",
+               crm_writes: bool = True) -> RunResult:
+        """crm_writes=False is the n8n path (POST /api/score): everything up to routing and the draft runs here,
+        but the CRM writes are left to the n8n workflow, so a lead is never written twice."""
         idem = idempotency_key("ingest", msg.channel, msg.external_id)
         dup = self.store.one("SELECT id FROM messages WHERE idem_key = ?", (idem,))
         if dup:
@@ -122,7 +126,7 @@ class Pipeline:
                                               "sender": self.pseudo(msg.sender_email or msg.sender_phone)},
                          run_id, actor)
         try:
-            return self._run(msg, message_id, run_id, key or message_id)
+            return self._run(msg, message_id, run_id, key or message_id, crm_writes)
         except Exception as exc:  # any unexpected failure: dead letter + alert, never a silent drop
             self.store.update("messages", "id", message_id, status="failed")
             self.store.insert("dead_letters", {
@@ -134,7 +138,8 @@ class Pipeline:
             self.store.audit("pipeline_failed", {"message_id": message_id, "error": type(exc).__name__}, run_id)
             return RunResult(message_id=message_id, status="failed", run_id=run_id)
 
-    def _run(self, msg: InboundMessage, message_id: str, run_id: str, key: str) -> RunResult:
+    def _run(self, msg: InboundMessage, message_id: str, run_id: str, key: str, crm_writes: bool = True
+             ) -> RunResult:
         t0 = time.perf_counter()
         stages: dict[str, float] = {}
 
@@ -188,8 +193,14 @@ class Pipeline:
         elif status == "junk":
             self.store.audit("routed_to_junk", {"lead_id": lead_id}, run_id)
         else:
-            result.status = self._write_crm(lead_id, ex.fields, tier or "cold", tier_reasons, msg.channel,
-                                            msg.received_at, match.target if match else None, run_id, message_id)
+            result.tier_reasons = tier_reasons
+            if crm_writes:
+                result.status = self._write_crm(lead_id, ex.fields, tier or "cold", tier_reasons, msg.channel,
+                                                msg.received_at, match.target if match else None, run_id, message_id)
+            else:
+                result.status = "scored"
+                self.store.update("leads", "id", lead_id, crm_status="handed to n8n")
+                self.store.audit("scored_for_n8n", {"lead_id": lead_id, "tier": tier}, run_id)
             if tier == "hot":
                 d = make_draft(ex.fields, ex.language, self.llm if self.system == "agent" else None, key)
                 cost += float(d["est_cost_usd"])

@@ -1,249 +1,924 @@
 {
-  "name": "Inbound Lead & Inbox Automation (Sonnenfeld demo)",
+  "name": "Lead automation: inbound lead to CRM with human-approved reply",
+  "id": "LeadAutoMain0001",
   "nodes": [
     {
       "parameters": {
-        "content": "## Same flow as the API, orchestrated in n8n\n- Website form -> webhook -> Lead Agent API (validation, scoring, CRM write with retries / dead letters).\n- Mailbox: polled every 5 minutes.\n- WhatsApp: Meta posts DIRECTLY to the API (/api/webhooks/whatsapp), because the HMAC signature must be checked on the raw body.\n- Hot leads get a draft reply. n8n waits; the reply is sent ONLY if a person approved it in the Lead Desk UI. The send node is disabled until SMTP is configured.\n- Any node error -> Error Trigger -> alert.",
-        "height": 300,
-        "width": 520
+        "content": "## Inbound lead automation\nWeb form or mailbox -> normalise -> duplicate check -> scoring API -> route.\n**hot / warm or cold**: HubSpot contact + note, lead-sheet row. **hot**: Slack alert with a signed, expiring approval link; the reply stays a draft unless a person clicks it.\n**review**: Slack notice, a person decides in the review UI.\nEvery outside call retries 3x; anything that still fails goes to the error workflow (Slack + dead-letter list).",
+        "width": 560,
+        "height": 260,
+        "color": 4
       },
-      "id": "b1f6f7e0-0001-4c1a-9a00-000000000001",
+      "id": "b7105e50-7c32-586c-8a06-27e956b5f690",
       "name": "Read me",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-420, -260]
+      "position": [
+        -60,
+        -420
+      ]
     },
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "lead-form",
         "responseMode": "onReceived",
-        "options": {}
-      },
-      "id": "b1f6f7e0-0002-4c1a-9a00-000000000002",
-      "name": "Website form (webhook)",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [0, 0],
-      "webhookId": "lead-form"
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://api:8004/api/webhooks/form",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {
-          "timeout": 30000,
-          "retry": { "maxTries": 3, "waitBetweenTries": 2000 }
+          "responseCode": {
+            "values": {
+              "responseCode": 202
+            }
+          }
         }
       },
-      "id": "b1f6f7e0-0003-4c1a-9a00-000000000003",
-      "name": "Ingest form lead (Lead Agent API)",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [240, 0]
+      "id": "630b33da-cb38-5e3c-b632-120947ff3c4f",
+      "name": "Web form (webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c4b07a42-df94-5653-9de6-ea4c13bd9a20"
     },
     {
       "parameters": {
-        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] }
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "resolved",
+        "downloadAttachments": false,
+        "options": {
+          "customEmailConfig": "[\"UNSEEN\"]",
+          "trackLastMessageId": true
+        }
       },
-      "id": "b1f6f7e0-0004-4c1a-9a00-000000000004",
-      "name": "Every 5 minutes",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [0, 220]
+      "id": "08935ba9-109f-5589-9633-2a1a0eb4bd48",
+      "name": "Mailbox (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        220
+      ],
+      "credentials": {
+        "imap": {
+          "id": "imapMailbox",
+          "name": "IMAP mailbox"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// One shape for both triggers. Output: { channel, form | raw_email, replay, dedupe_key }.\n// Web form: the webhook body is the form (or a replay envelope from the dead-letter list).\n// Email: rebuild a plain RFC 822 message from the IMAP trigger's fields; the API parses it.\nconst j = $json;\nconst clean = (s, n) => String(s ?? '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, n);\n// Display names keep only letters, digits and . ' - (no < > @ : ; , \" that could forge a header or an address).\nconst safeName = (s) => String(s ?? '').replace(/[^\\p{L}\\p{N} .'-]/gu, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst safeAddr = (s) => { const a = String(s ?? '').trim(); return /^[^\\s<>@,;:\"]+@[^\\s<>@,;:\"]+$/.test(a) ? a : ''; };\nlet out;\nif (j.body !== undefined) {\n  const b = j.body || {};\n  if (b.channel === 'form' || b.channel === 'email') {\n    out = { channel: b.channel, form: b.form, raw_email: b.raw_email, replay: b.replay === true };\n  } else {\n    out = { channel: 'form', form: b, replay: false };\n  }\n} else {\n  const sender = (j.from && j.from.value && j.from.value[0]) || {};\n  const headers = [\n    `From: ${safeName(sender.name)} <${safeAddr(sender.address)}>`,\n    `Subject: ${clean(j.subject, 300)}`,\n    `Message-ID: ${clean(j.messageId, 300)}`,\n    `Date: ${isNaN(Date.parse(j.date)) ? new Date().toUTCString() : new Date(j.date).toUTCString()}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=utf-8',\n    'Content-Transfer-Encoding: 8bit',\n  ];\n  out = { channel: 'email', raw_email: headers.join('\\n') + '\\n\\n' + String(j.text ?? '').slice(0, 50000), replay: false };\n}\nif (out.channel === 'form' && (!out.form || typeof out.form !== 'object' || Object.keys(out.form).length === 0)) {\n  throw new Error('web form payload is empty or not an object');\n}\n// Duplicate key: same sender + same text = same lead. Replays get a unique key so they are not dropped here.\nconst who = out.channel === 'form' ? String(out.form.email || out.form.phone || '') : out.raw_email.split('\\n')[0];\nconst what = out.channel === 'form' ? String(out.form.message || '') : out.raw_email.split('\\n\\n').slice(1).join('\\n\\n');\nout.dedupe_key = out.replay\n  ? `replay:${$execution.id}`\n  : `${out.channel}:${who.toLowerCase().trim()}:${what.toLowerCase().replace(/\\s+/g, ' ').trim().slice(0, 500)}`;\nreturn { json: out };"
+      },
+      "id": "404adb65-c885-5c3a-b047-e9bf2cec6262",
+      "name": "Normalise lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.dedupe_key }}",
+        "options": {
+          "scope": "node",
+          "historySize": 10000
+        }
+      },
+      "id": "aebe75a6-f97b-5d2d-a1fd-6598b668438a",
+      "name": "Duplicate check",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "http://api:8004/api/mailbox/poll",
+        "url": "http://api:8004/api/score",
         "sendBody": true,
+        "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "{}",
-        "options": { "timeout": 120000 }
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, form: $json.form, raw_email: $json.raw_email, replay: $json.replay }) }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "id": "b1f6f7e0-0005-4c1a-9a00-000000000005",
-      "name": "Poll mailbox (Lead Agent API)",
+      "id": "99cea531-5df4-5701-9b74-5e00e59a13e6",
+      "name": "Score lead (API)",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [240, 220]
-    },
-    {
-      "parameters": {
-        "fieldToSplitOut": "results",
-        "options": {}
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadAgentApiKey",
+          "name": "Lead Agent API key"
+        }
       },
-      "id": "b1f6f7e0-0006-4c1a-9a00-000000000006",
-      "name": "One item per email",
-      "type": "n8n-nodes-base.splitOut",
-      "typeVersion": 1,
-      "position": [460, 220]
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     },
     {
       "parameters": {
+        "mode": "rules",
         "rules": {
           "values": [
             {
               "conditions": {
-                "conditions": [{ "leftValue": "={{ $json.status }}", "rightValue": "review", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "hot"
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "needs review"
+              "outputKey": "hot"
             },
             {
               "conditions": {
-                "conditions": [{ "leftValue": "={{ $json.status }}", "rightValue": "crm_failed", "operator": { "type": "string", "operation": "equals" } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "warm_or_cold"
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "dead letter"
+              "outputKey": "warm or cold"
             },
             {
               "conditions": {
-                "conditions": [{ "leftValue": "={{ $json.draft_id }}", "rightValue": "", "operator": { "type": "string", "operation": "notEmpty", "singleValue": true } }],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "review"
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "hot lead with draft"
+              "outputKey": "review"
             }
           ]
         },
-        "options": { "fallbackOutput": "extra" }
+        "looseTypeValidation": false,
+        "options": {
+          "fallbackOutput": "none",
+          "ignoreCase": false,
+          "allMatchingOutputs": false
+        }
       },
-      "id": "b1f6f7e0-0007-4c1a-9a00-000000000007",
-      "name": "Route by outcome",
+      "id": "79896b66-9dcc-5497-b583-29935b051fc8",
+      "name": "Route by result",
       "type": "n8n-nodes-base.switch",
-      "typeVersion": 3,
-      "position": [700, 100]
-    },
-    {
-      "parameters": {},
-      "id": "b1f6f7e0-0008-4c1a-9a00-000000000008",
-      "name": "Notify sales: review needed (connect Slack/Teams)",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [960, -100]
-    },
-    {
-      "parameters": {},
-      "id": "b1f6f7e0-0009-4c1a-9a00-000000000009",
-      "name": "Notify ops: CRM write dead-lettered (connect Slack/Teams)",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [960, 40]
-    },
-    {
-      "parameters": {
-        "resume": "timeInterval",
-        "amount": 15,
-        "unit": "minutes"
-      },
-      "id": "b1f6f7e0-0010-4c1a-9a00-000000000010",
-      "name": "Wait for human approval",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [960, 180],
-      "webhookId": "wait-approval"
-    },
-    {
-      "parameters": {
-        "url": "=http://api:8004/api/drafts?status=approved",
-        "options": {}
-      },
-      "id": "b1f6f7e0-0011-4c1a-9a00-000000000011",
-      "name": "Fetch approved drafts",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1180, 180]
+      "typeVersion": 3.5,
+      "position": [
+        900,
+        100
+      ]
     },
     {
       "parameters": {
         "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
           "conditions": [
-            { "leftValue": "={{ $json.id }}", "rightValue": "={{ $('Route by outcome').item.json.draft_id }}", "operator": { "type": "string", "operation": "equals" } },
-            { "leftValue": "={{ $json.status }}", "rightValue": "approved", "operator": { "type": "string", "operation": "equals" } }
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.fields.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
           ],
           "combinator": "and"
         },
+        "looseTypeValidation": false,
         "options": {}
       },
-      "id": "b1f6f7e0-0012-4c1a-9a00-000000000012",
-      "name": "Approved by a person?",
+      "id": "2b2148a5-50a0-559a-a689-12a57612abed",
+      "name": "Has an email?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [1400, 180]
+      "typeVersion": 2.4,
+      "position": [
+        1140,
+        0
+      ]
     },
     {
       "parameters": {
-        "fromEmail": "anfrage@sonnenfeld-energie.example",
-        "toEmail": "={{ $json.fields.email }}",
-        "subject": "={{ $json.subject }}",
-        "emailFormat": "text",
-        "text": "={{ $json.body }}",
+        "authentication": "appToken",
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $('Score lead (API)').item.json.fields.email }}",
+        "additionalFields": {
+          "firstName": "={{ ($('Score lead (API)').item.json.fields.name || '').split(' ').slice(0, -1).join(' ') || ($('Score lead (API)').item.json.fields.name || '') }}",
+          "lastName": "={{ ($('Score lead (API)').item.json.fields.name || '').split(' ').length > 1 ? ($('Score lead (API)').item.json.fields.name || '').split(' ').slice(-1)[0] : '' }}",
+          "companyName": "={{ $('Score lead (API)').item.json.fields.company || '' }}",
+          "phoneNumber": "={{ $('Score lead (API)').item.json.fields.phone || '' }}",
+          "lifeCycleStage": "lead"
+        },
+        "options": {
+          "resolveData": false
+        }
+      },
+      "id": "a7cc17b9-c7e3-52cf-945c-0dadd1877af5",
+      "name": "HubSpot: create or update contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        1380,
+        -100
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotAppToken",
+          "name": "HubSpot private app"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Lead agent: ' + $('Score lead (API)').item.json.route + ' (tier ' + ($('Score lead (API)').item.json.tier || '-') + '). Reasons: ' + ($('Score lead (API)').item.json.tier_reasons || []).join('; ') + '. Need: ' + ($('Score lead (API)').item.json.fields.need || '-') + ', budget EUR ' + ($('Score lead (API)').item.json.fields.budget_eur ?? '-') + ', timeline ' + $('Score lead (API)').item.json.fields.timeline + '. Lead id ' + $('Score lead (API)').item.json.lead_id }, associations: [ { to: { id: $json.vid }, types: [ { associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 } ] } ] }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken"
+      },
+      "id": "268f1214-42e2-538a-be78-33db09d81478",
+      "name": "HubSpot: add note to contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1620,
+        -100
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotAppToken",
+          "name": "HubSpot private app"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// One row per lead for the lead sheet (Google Sheets maps these keys to the header row).\nconst s = $('Score lead (API)').item.json;\nconst f = s.fields || {};\nreturn { json: {\n  lead_id: s.lead_id, received_at: new Date().toISOString(), route: s.route, tier: s.tier ?? '',\n  tier_reasons: (s.tier_reasons || []).join('; '), name: f.name ?? '', company: f.company ?? '',\n  email: f.email ?? '', phone: f.phone ?? '', need: f.need ?? '', budget_eur: f.budget_eur ?? '',\n  timeline: f.timeline ?? '', urgency: f.urgency ?? '', n8n_execution: $execution.id,\n} };"
+      },
+      "id": "4ed182d9-b442-5dd0-a17c-5c0a83c5b74a",
+      "name": "Build sheet row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
         "options": {}
       },
-      "id": "b1f6f7e0-0013-4c1a-9a00-000000000013",
-      "name": "Send approved reply (disabled until SMTP is configured)",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
-      "position": [1640, 120],
-      "disabled": true
+      "id": "ffeb09ac-f10e-5b15-86a5-d5959b73394c",
+      "name": "Google Sheets: append lead row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2080,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "googleServiceAcct",
+          "name": "Google service account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     },
     {
-      "parameters": {},
-      "id": "b1f6f7e0-0014-4c1a-9a00-000000000014",
-      "name": "Not approved: nothing is sent",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [1640, 260]
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Score lead (API)').item.json.route === 'hot' && !!$('Score lead (API)').item.json.draft }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "15062ce3-4e59-5373-b4ef-5467c642ab21",
+      "name": "Hot lead with a draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2300,
+        0
+      ]
     },
     {
-      "parameters": {},
-      "id": "b1f6f7e0-0015-4c1a-9a00-000000000015",
-      "name": "Error Trigger",
-      "type": "n8n-nodes-base.errorTrigger",
-      "typeVersion": 1,
-      "position": [0, 460]
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8004/api/drafts/' + $('Score lead (API)').item.json.draft.id + '/approval-token' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ttl_minutes: 1440 }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "c8812b82-96b5-5b4e-ba4c-adb57a125bd1",
+      "name": "Request approval token (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2540,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadAgentApiKey",
+          "name": "Lead Agent API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     },
     {
-      "parameters": {},
-      "id": "b1f6f7e0-0016-4c1a-9a00-000000000016",
-      "name": "Alert: workflow failed (connect Slack/Teams/email)",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [240, 460]
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "messageType": "text",
+        "text": "=:fire: *Hot lead* {{ $('Score lead (API)').item.json.fields.name || 'unknown name' }} - {{ $('Score lead (API)').item.json.fields.need || '?' }}, budget EUR {{ $('Score lead (API)').item.json.fields.budget_eur ?? '?' }}, timeline {{ $('Score lead (API)').item.json.fields.timeline }}\nWhy hot: {{ ($('Score lead (API)').item.json.tier_reasons || []).join('; ') }}\n\n*Draft reply* ({{ $('Score lead (API)').item.json.draft.source }}):\n> *{{ $('Score lead (API)').item.json.draft.subject }}*\n> {{ $('Score lead (API)').item.json.draft.body.replace(/\\n/g, '\\n> ') }}\n\nApprove this reply (link valid 24 h, works once): {{ $execution.resumeUrl }}&token={{ $('Request approval token (API)').item.json.token }}\nIgnore it to keep the reply as a draft.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "86280c5a-1a5e-5b41-9209-0bda6bbb25e8",
+      "name": "Slack: hot lead + approval link",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2780,
+        -100
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackBot",
+          "name": "Slack bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "id": "296a63ee-6e11-5f44-911f-2a030b698ccf",
+      "name": "Wait for approval click",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        3020,
+        -100
+      ],
+      "webhookId": "41fc395e-6b44-558f-9b40-91d93a5b2179"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.query ? ($json.query.token || '') : '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "48a37aec-4ce5-5baa-9d18-bf567d967a4f",
+      "name": "Approved by a person?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3260,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8004/api/drafts/' + $('Score lead (API)').item.json.draft.id + '/approve' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ token: $json.query.token }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "3ec70698-eaf8-5b3b-84d7-cfb6a1880a38",
+      "name": "Approve draft (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3500,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadAgentApiKey",
+          "name": "Lead Agent API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "messageType": "text",
+        "text": "=:white_check_mark: Reply to {{ $('Score lead (API)').item.json.fields.name || 'the lead' }} approved; written to the outbox as {{ $json.outbox_file }} (lead {{ $('Score lead (API)').item.json.lead_id }}).",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "9940e0ec-7009-5cdb-8255-bdd0867837db",
+      "name": "Slack: reply approved",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3740,
+        -200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackBot",
+          "name": "Slack bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "messageType": "text",
+        "text": "=:hourglass: No approval within 24 h for lead {{ $('Score lead (API)').item.json.lead_id }}. The reply stays a draft.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "b316b57d-75b9-5f45-b4e0-e61c6660b40d",
+      "name": "Slack: approval expired",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3500,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackBot",
+          "name": "Slack bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "messageType": "text",
+        "text": "=:mag: *Lead needs review* ({{ $json.fields.name || 'unknown' }}): {{ ($json.review_reasons || []).join('; ') }}\nOpen the review queue: http://localhost:3004 (lead {{ $json.lead_id }})",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "3965dd94-27f6-5929-8f31-dc92cf2f217d",
+      "name": "Slack: needs human review",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1140,
+        260
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackBot",
+          "name": "Slack bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     }
   ],
   "connections": {
-    "Website form (webhook)": { "main": [[{ "node": "Ingest form lead (Lead Agent API)", "type": "main", "index": 0 }]] },
-    "Ingest form lead (Lead Agent API)": { "main": [[{ "node": "Route by outcome", "type": "main", "index": 0 }]] },
-    "Every 5 minutes": { "main": [[{ "node": "Poll mailbox (Lead Agent API)", "type": "main", "index": 0 }]] },
-    "Poll mailbox (Lead Agent API)": { "main": [[{ "node": "One item per email", "type": "main", "index": 0 }]] },
-    "One item per email": { "main": [[{ "node": "Route by outcome", "type": "main", "index": 0 }]] },
-    "Route by outcome": {
+    "Web form (webhook)": {
       "main": [
-        [{ "node": "Notify sales: review needed (connect Slack/Teams)", "type": "main", "index": 0 }],
-        [{ "node": "Notify ops: CRM write dead-lettered (connect Slack/Teams)", "type": "main", "index": 0 }],
-        [{ "node": "Wait for human approval", "type": "main", "index": 0 }],
-        []
+        [
+          {
+            "node": "Normalise lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Wait for human approval": { "main": [[{ "node": "Fetch approved drafts", "type": "main", "index": 0 }]] },
-    "Fetch approved drafts": { "main": [[{ "node": "Approved by a person?", "type": "main", "index": 0 }]] },
+    "Mailbox (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Normalise lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise lead": {
+      "main": [
+        [
+          {
+            "node": "Duplicate check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate check": {
+      "main": [
+        [
+          {
+            "node": "Score lead (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead (API)": {
+      "main": [
+        [
+          {
+            "node": "Route by result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by result": {
+      "main": [
+        [
+          {
+            "node": "Has an email?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has an email?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: needs human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has an email?": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: create or update contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build sheet row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: create or update contact": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: add note to contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: add note to contact": {
+      "main": [
+        [
+          {
+            "node": "Build sheet row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build sheet row": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets: append lead row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: append lead row": {
+      "main": [
+        [
+          {
+            "node": "Hot lead with a draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot lead with a draft?": {
+      "main": [
+        [
+          {
+            "node": "Request approval token (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request approval token (API)": {
+      "main": [
+        [
+          {
+            "node": "Slack: hot lead + approval link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: hot lead + approval link": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval click",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval click": {
+      "main": [
+        [
+          {
+            "node": "Approved by a person?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Approved by a person?": {
       "main": [
-        [{ "node": "Send approved reply (disabled until SMTP is configured)", "type": "main", "index": 0 }],
-        [{ "node": "Not approved: nothing is sent", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Approve draft (API)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: approval expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Error Trigger": { "main": [[{ "node": "Alert: workflow failed (connect Slack/Teams/email)", "type": "main", "index": 0 }]] }
+    "Approve draft (API)": {
+      "main": [
+        [
+          {
+            "node": "Slack: reply approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LeadAutoErrors01",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Europe/Berlin"
+  },
   "pinData": {},
-  "meta": { "templateCredsSetupCompleted": false },
-  "tags": [{ "name": "portfolio-demo" }]
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
 }

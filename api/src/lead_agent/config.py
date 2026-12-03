@@ -12,6 +12,8 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 MODES = ("offline", "claude-cli")
+HUBSPOT_BACKENDS = ("mock", "live")
+SHEETS_BACKENDS = ("csv", "live")
 
 # The business the demo is built for (fictional). Mail from this domain is staff mail (forwards, replies).
 STAFF_DOMAIN = "sonnenfeld-energie.example"
@@ -55,9 +57,21 @@ class Settings:
     whatsapp_app_secret: str = "demo-app-secret-not-real"  # noqa: S105 - placeholder for the local simulator
     whatsapp_verify_token: str = "demo-verify-token"  # noqa: S105
     pseudonym_salt: str = "demo-salt-change-me"
+    # Signs approval tokens (HMAC). Reviewer key: who may ask for one (the UI's server side, n8n's credential).
+    approval_secret: str = "demo-approval-secret-change-me"  # noqa: S105
+    reviewer_key: str = "demo-reviewer-key-change-me"
     alert_webhook_url: str = ""
     retention_days: int = 90
     retry: RetryPolicy = field(default_factory=RetryPolicy)
+    # CRM targets. Defaults are the offline stand-ins (mock HubSpot, local CSV sheet); "live" needs the values below.
+    hubspot_backend: str = "mock"
+    hubspot_token: str = ""
+    hubspot_custom_properties: bool = False  # true once lead_tier etc. exist on the portal (docs/N8N-IMPORT.md)
+    sheets_backend: str = "csv"
+    sheets_id: str = ""
+    sheets_range: str = "Leads!A:O"
+    google_sa_file: str = ""
+    n8n_replay_url: str = ""  # the n8n form webhook; replaying an n8n dead letter re-sends its input there
     host_allowlist: tuple[str, ...] = ("127.0.0.1:8004", "localhost:8004", "api:8004")
 
     @property
@@ -90,6 +104,12 @@ def load_settings(**overrides: Any) -> Settings:
     mode = env.get("LEAD_AGENT_MODE", s.mode).strip() or s.mode
     if mode not in MODES:
         raise ValueError(f"LEAD_AGENT_MODE must be one of {MODES}, got {mode!r}")
+    hubspot = env.get("LEAD_AGENT_HUBSPOT", s.hubspot_backend).strip() or s.hubspot_backend
+    if hubspot not in HUBSPOT_BACKENDS:
+        raise ValueError(f"LEAD_AGENT_HUBSPOT must be one of {HUBSPOT_BACKENDS}, got {hubspot!r}")
+    sheets = env.get("LEAD_AGENT_SHEETS", s.sheets_backend).strip() or s.sheets_backend
+    if sheets not in SHEETS_BACKENDS:
+        raise ValueError(f"LEAD_AGENT_SHEETS must be one of {SHEETS_BACKENDS}, got {sheets!r}")
     s = replace(
         s,
         mode=mode,
@@ -100,7 +120,17 @@ def load_settings(**overrides: Any) -> Settings:
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
         pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", s.pseudonym_salt),
+        approval_secret=env.get("LEAD_AGENT_APPROVAL_SECRET", s.approval_secret),
+        reviewer_key=env.get("LEAD_AGENT_REVIEWER_KEY", s.reviewer_key),
         alert_webhook_url=env.get("LEAD_AGENT_ALERT_WEBHOOK_URL", s.alert_webhook_url),
         retention_days=int(env.get("LEAD_AGENT_RETENTION_DAYS", s.retention_days)),
+        hubspot_backend=hubspot,
+        hubspot_token=env.get("LEAD_AGENT_HUBSPOT_TOKEN", ""),
+        hubspot_custom_properties=env.get("LEAD_AGENT_HUBSPOT_CUSTOM_PROPERTIES", "") in ("1", "true", "yes"),
+        sheets_backend=sheets,
+        sheets_id=env.get("LEAD_AGENT_SHEETS_ID", ""),
+        sheets_range=env.get("LEAD_AGENT_SHEETS_RANGE", s.sheets_range),
+        google_sa_file=env.get("LEAD_AGENT_GOOGLE_SA_FILE", ""),
+        n8n_replay_url=env.get("LEAD_AGENT_N8N_REPLAY_URL", ""),
     )
     return replace(s, **overrides) if overrides else s

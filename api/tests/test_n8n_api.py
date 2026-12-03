@@ -1,0 +1,107 @@
+"""The API surface n8n uses: score-only endpoint (n8n does the CRM writes), approval tokens for the Wait-node link,
+and the dead-letter endpoint the error workflow writes to."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+from conftest import HOT_FORM
+
+from lead_agent.runtime import Runtime
+
+
+def auth(rt: Runtime) -> dict[str, str]:
+    return {"Authorization": f"Bearer {rt.settings.reviewer_key}"}
+
+
+def score(client: Any, rt: Runtime, body: dict[str, Any], **headers: str) -> Any:
+    return client.post("/api/score", json=body, headers={**auth(rt), **headers})
+
+
+SPAM = {"name": "SEO", "email": "seo@example.com", "message": "Page 1 on Google guaranteed! Free audit, SEO packages, "
+        "guest post and backlinks. Unsubscribe anytime.", "received_at": "2026-11-20T10:00:00+01:00"}
+COLD = {"name": "Tom Kalt", "email": "tom.kalt@example.com", "message": "Just curious what a small balcony solar kit "
+        "might cost one day, no plans yet. Budget maybe 500 euro.", "received_at": "2026-11-20T11:00:00+01:00"}
+EMAIL = ("From: Max Muster <max.muster@example.org>\nTo: anfrage@sonnenfeld-energie.example\n"
+         "Subject: Waermepumpe\nMessage-ID: <abc-1@example.org>\nDate: Fri, 20 Nov 2026 10:00:00 +0100\n\n"
+         "Guten Tag, wir moechten so schnell wie moeglich eine Waermepumpe. Budget ca. 30.000 Euro. "
+         "Telefon 0151 5550 2222.\nMax Muster\n")
+
+
+def test_score_needs_the_service_key(client: Any) -> None:
+    assert client.post("/api/score", json={"channel": "form", "form": HOT_FORM}).status_code == 401
+
+
+def test_score_hot_form_returns_route_fields_and_draft_without_crm_write(client: Any, rt: Runtime) -> None:
+    r = score(client, rt, {"channel": "form", "form": HOT_FORM})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["route"] == "hot" and body["tier"] == "hot" and body["lead_id"]
+    assert body["fields"]["email"] == "lena.beispiel@example.com"
+    assert body["draft"]["id"] and body["draft"]["subject"] and body["draft"]["status"] == "pending_approval"
+    assert body["crm_written_by"] == "n8n"
+    assert rt.hubspot is not None and rt.hubspot.contacts == {}  # the API did NOT write: n8n owns the CRM writes
+    assert not rt.settings.csv_path.exists()
+
+
+def test_score_routes_spam_cold_and_duplicates(client: Any, rt: Runtime) -> None:
+    assert score(client, rt, {"channel": "form", "form": SPAM}).json()["route"] == "junk"
+    cold = score(client, rt, {"channel": "form", "form": COLD}).json()
+    assert cold["route"] == "warm_or_cold" and cold["draft"] is None
+    again = score(client, rt, {"channel": "form", "form": COLD}).json()
+    assert again["route"] == "duplicate" and again["lead_id"] == cold["lead_id"]
+
+
+def test_replay_of_a_scored_lead_returns_the_original_result_not_a_new_lead(client: Any, rt: Runtime) -> None:
+    first = score(client, rt, {"channel": "form", "form": HOT_FORM}).json()
+    replay = score(client, rt, {"channel": "form", "form": HOT_FORM, "replay": True}).json()
+    assert replay["route"] == "hot" and replay["lead_id"] == first["lead_id"] and replay["duplicate"] is True
+    assert replay["draft"]["id"] == first["draft"]["id"]
+    assert len(client.get("/api/leads").json()) == 1
+
+
+def test_score_email_from_raw_rfc822(client: Any, rt: Runtime) -> None:
+    body = score(client, rt, {"channel": "email", "raw_email": EMAIL}).json()
+    assert body["fields"]["email"] == "max.muster@example.org" and body["lead_id"]
+    assert body["route"] in ("hot", "review", "warm_or_cold")
+
+
+def test_score_rejects_bad_input(client: Any, rt: Runtime) -> None:
+    assert score(client, rt, {"channel": "fax", "form": HOT_FORM}).status_code == 422
+    assert score(client, rt, {"channel": "form"}).status_code == 422
+    assert score(client, rt, {"channel": "email"}).status_code == 422
+
+
+def test_n8n_dead_letter_is_stored_alerted_and_listed(client: Any, rt: Runtime) -> None:
+    dl = {"workflow": "Lead automation", "execution_id": "123", "node": "HubSpot: upsert contact",
+          "error": "Request failed with status code 401", "lead_id": "lead_x",
+          "payload": {"channel": "form", "form": HOT_FORM}}
+    assert client.post("/api/dead-letters/n8n", json=dl).status_code == 401
+    r = client.post("/api/dead-letters/n8n", json=dl, headers=auth(rt))
+    assert r.status_code == 200 and r.json()["id"].startswith("dl-")
+    rows = client.get("/api/dead-letters").json()
+    assert rows[0]["target"] == "n8n: HubSpot: upsert contact" and rows[0]["lead_id"] == "lead_x"
+    assert rows[0]["payload"]["form"]["email"] == "lena.beispiel@example.com"
+    assert any(a["kind"] == "n8n_failure" for a in client.get("/api/alerts").json())
+
+
+def test_n8n_dead_letter_replay_resends_to_the_n8n_webhook(client: Any, rt: Runtime) -> None:
+    sent: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append({"url": str(req.url), "body": req.content})
+        return httpx.Response(200, json={"ok": True})
+
+    dl = {"workflow": "w", "execution_id": "1", "node": "Google Sheets: append row", "error": "timeout",
+          "lead_id": None, "payload": {"channel": "form", "form": HOT_FORM}}
+    dl_id = client.post("/api/dead-letters/n8n", json=dl, headers=auth(rt)).json()["id"]
+    # not configured: a clear refusal, nothing sent
+    r = client.post(f"/api/dead-letters/{dl_id}/replay", json={})
+    assert r.status_code == 409 and "LEAD_AGENT_N8N_REPLAY_URL" in r.json()["detail"]
+    rt.n8n_replay.url = "http://n8n:5678/webhook/lead-form"
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(handler))
+    r = client.post(f"/api/dead-letters/{dl_id}/replay", json={})
+    assert r.status_code == 200 and r.json()["ok"] is True
+    assert sent[0]["url"] == "http://n8n:5678/webhook/lead-form" and b"lena.beispiel" in sent[0]["body"]
+    assert client.get("/api/dead-letters").json()[0]["status"] == "replayed"

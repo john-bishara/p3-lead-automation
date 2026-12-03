@@ -1,0 +1,204 @@
+{
+  "name": "Lead automation: error handler",
+  "id": "LeadAutoErrors01",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead automation: error handler\nRuns when any node of the main workflow still fails after its retries. Fetches the failed execution, writes the lead to the dead-letter list (replayable from the review UI) and posts node, error and lead id to Slack.\nMust be **published**; it does not run for manual test executions.",
+        "width": 480,
+        "height": 220,
+        "color": 3
+      },
+      "id": "337f9d1f-d810-5385-b9c8-7712646c7860",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6e053106-c8e4-5167-a6d4-9ddc69a2518b",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "execution",
+        "operation": "get",
+        "executionId": "={{ $json.execution.id }}",
+        "options": {
+          "activeWorkflows": true
+        }
+      },
+      "id": "49a1ce0d-89d2-526a-b18b-6bc15f05952c",
+      "name": "Get failed execution",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "n8nApi": {
+          "id": "n8nApi",
+          "name": "n8n API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// Pull the lead id and the lead's original input out of the failed execution, so the dead letter can be\n// replayed. If the execution could not be fetched, still report the failure (lead unknown).\nconst t = $('Error Trigger').item.json;\nconst run = ($json.data && $json.data.resultData && $json.data.resultData.runData) || {};\nconst first = (node) => {\n  try { return run[node][0].data.main[0][0].json; } catch (e) { return null; }\n};\nconst input = first('Normalise lead');\nconst scored = first('Score lead (API)');\nconst exec = t.execution || {};\nconst err = exec.error || (t.trigger && t.trigger.error) || {};\nreturn { json: {\n  workflow: (t.workflow && t.workflow.name) || 'unknown workflow',\n  execution_id: String(exec.id || 'none'),\n  execution_url: exec.url || '',\n  node: exec.lastNodeExecuted || 'trigger',\n  error: String(err.message || 'unknown error').slice(0, 1900),\n  lead_id: scored ? scored.lead_id : null,\n  payload: input ? { channel: input.channel, form: input.form, raw_email: input.raw_email, replay: true } : null,\n} };"
+      },
+      "id": "ca667a20-430c-5298-8d63-50c70c463a8d",
+      "name": "Find lead and input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8004/api/dead-letters/n8n",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: $json.workflow, execution_id: $json.execution_id, node: $json.node, error: $json.error, lead_id: $json.lead_id, payload: $json.payload }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "44a61e03-de29-587f-8e3b-de8f4cd943c5",
+      "name": "Write dead letter (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadAgentApiKey",
+          "name": "Lead Agent API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#leads"
+        },
+        "messageType": "text",
+        "text": "=:rotating_light: *n8n lead workflow failed* at node *{{ $('Find lead and input').item.json.node }}*\nError: {{ $('Find lead and input').item.json.error }}\nLead: {{ $('Find lead and input').item.json.lead_id || 'not scored yet' }} · dead letter {{ $json.id || 'NOT written (API unreachable)' }} (replay it from the review UI)\nExecution: {{ $('Find lead and input').item.json.execution_url }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "afbdbef4-2ed7-5d49-8f2a-86192708efe6",
+      "name": "Slack: workflow failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        960,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slackBot",
+          "name": "Slack bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get failed execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get failed execution": {
+      "main": [
+        [
+          {
+            "node": "Find lead and input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find lead and input": {
+      "main": [
+        [
+          {
+            "node": "Write dead letter (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write dead letter (API)": {
+      "main": [
+        [
+          {
+            "node": "Slack: workflow failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Europe/Berlin"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

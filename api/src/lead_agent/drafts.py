@@ -8,7 +8,9 @@ addresses, and falls back to a fixed template."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -122,37 +124,69 @@ class ApprovalError(Exception):
     pass
 
 
-def mint_token(store: Store, draft_id: str, actor: str) -> str:
-    """Called ONLY by the UI's approve click (a human). Single-use, 15-minute, bound to the draft's content."""
+MAX_TOKEN_LEN = 512
+
+
+def _sig(secret: str, draft_id: str, content: str, exp: int, nonce: str) -> str:
+    msg = f"v1|{draft_id}|{content}|{exp}|{nonce}".encode()
+    mac = hmac.new(secret.encode(), msg, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+
+def sign(secret: str, draft_id: str, content: str, exp: int, nonce: str) -> str:
+    """Token = v1.<draft id>.<expiry, unix s>.<nonce>.<HMAC-SHA256 over all of it AND the draft's content hash>.
+    The content hash is not in the token, so editing the draft after signing breaks the signature."""
+    return f"v1.{draft_id}.{exp}.{nonce}.{_sig(secret, draft_id, content, exp, nonce)}"
+
+
+def verify(secret: str, token: str, draft_id: str, content: str) -> str:
+    """Returns the nonce if the token is authentic, for this draft and content, and not expired."""
+    parts = (token or "")[:MAX_TOKEN_LEN + 1].split(".")
+    if len(token or "") > MAX_TOKEN_LEN or len(parts) != 5 or parts[0] != "v1" or not parts[2].isdigit():
+        raise ApprovalError("invalid approval token")
+    _, tok_draft, exp_s, nonce, sig = parts
+    if tok_draft != draft_id:
+        raise ApprovalError("invalid approval token (other draft)")
+    if not hmac.compare_digest(sig, _sig(secret, draft_id, content, int(exp_s), nonce)):
+        raise ApprovalError("invalid approval token signature")
+    if int(exp_s) <= int(datetime.now(UTC).timestamp()):
+        raise ApprovalError("approval token expired")
+    return nonce
+
+
+def mint_token(store: Store, secret: str, draft_id: str, actor: str, ttl_minutes: int = TOKEN_TTL_MIN) -> str:
+    """Called only for an authenticated reviewer (the API checks the reviewer key). Signed, expiring, single-use,
+    bound to the draft's content. The ledger row makes it single-use and records who asked for it."""
     draft = store.one("SELECT * FROM drafts WHERE id = ?", (draft_id,))
     if draft is None:
         raise ApprovalError("draft not found")
     if draft["status"] != "pending_approval":
         raise ApprovalError(f"draft is {draft['status']}")
-    token = secrets.token_urlsafe(32)
+    expires = datetime.now(UTC) + timedelta(minutes=ttl_minutes)
+    nonce = secrets.token_urlsafe(16).replace(".", "_")
+    token = sign(secret, draft_id, draft["content_hash"], int(expires.timestamp()), nonce)
     store.insert("approval_tokens", {
         "token_hash": hashlib.sha256(token.encode()).hexdigest(), "draft_id": draft_id,
-        "content_hash": draft["content_hash"],
-        "expires_at": (datetime.now(UTC) + timedelta(minutes=TOKEN_TTL_MIN)).isoformat(timespec="seconds")})
-    store.audit("approval_token_issued", {"draft_id": draft_id}, actor=actor)
+        "content_hash": draft["content_hash"], "expires_at": expires.isoformat(timespec="seconds")})
+    store.audit("approval_token_issued", {"draft_id": draft_id, "expires_at": expires.isoformat(timespec="seconds")},
+                actor=actor)
     return token
 
 
-def approve(store: Store, outbox: Path, draft_id: str, token: str, actor: str) -> Path:
+def approve(store: Store, secret: str, outbox: Path, draft_id: str, token: str, actor: str) -> Path:
     th = hashlib.sha256((token or "").encode()).hexdigest()
     with store.tx() as c:
-        tok = c.execute("SELECT * FROM approval_tokens WHERE token_hash = ?", (th,)).fetchone()
         draft = c.execute("SELECT * FROM drafts WHERE id = ?", (draft_id,)).fetchone()
-        if tok is None or tok["draft_id"] != draft_id:
-            raise ApprovalError("invalid approval token")
+        if draft is None:
+            raise ApprovalError("draft not found")
+        verify(secret, token, draft_id, draft["content_hash"])
+        tok = c.execute("SELECT * FROM approval_tokens WHERE token_hash = ?", (th,)).fetchone()
+        if tok is None:
+            raise ApprovalError("approval token was not issued by this system")
         if tok["used"]:
             raise ApprovalError("approval token already used")
-        if tok["expires_at"] < now_iso():
-            raise ApprovalError("approval token expired")
-        if draft is None or draft["status"] != "pending_approval":
+        if draft["status"] != "pending_approval":
             raise ApprovalError("draft is not pending approval")
-        if draft["content_hash"] != tok["content_hash"]:
-            raise ApprovalError("draft changed after the token was issued")
         c.execute("UPDATE approval_tokens SET used = 1 WHERE token_hash = ?", (th,))
         c.execute("UPDATE drafts SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?",
                   (now_iso(), actor, draft_id))

@@ -1,0 +1,19 @@
+{
+  "name": "Fixture: bad workflow (placeholder, disabled node, no retries, no error workflow)",
+  "nodes": [
+    {"id": "1", "name": "Form", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0],
+     "parameters": {"httpMethod": "POST", "path": "lead-form"}},
+    {"id": "2", "name": "Connect Slack later", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [200, 0],
+     "parameters": {}},
+    {"id": "3", "name": "Score", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [400, 0],
+     "parameters": {"method": "POST", "url": "http://api:8004/api/score", "options": {"retry": {"maxTries": 3}}}},
+    {"id": "4", "name": "Send", "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1, "position": [600, 0],
+     "disabled": true, "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 1000, "parameters": {}}
+  ],
+  "connections": {
+    "Form": {"main": [[{"node": "Connect Slack later", "type": "main", "index": 0}]]},
+    "Connect Slack later": {"main": [[{"node": "Score", "type": "main", "index": 0}]]},
+    "Score": {"main": [[{"node": "Send", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

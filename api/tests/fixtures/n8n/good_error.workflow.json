@@ -1,0 +1,14 @@
+{
+  "name": "Fixture: good error workflow",
+  "id": "fixtureErr0001",
+  "nodes": [
+    {"id": "1", "name": "Error Trigger", "type": "n8n-nodes-base.errorTrigger", "typeVersion": 1, "position": [0, 0],
+     "parameters": {}},
+    {"id": "2", "name": "Alert", "type": "n8n-nodes-base.slack", "typeVersion": 2.3, "position": [200, 0],
+     "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 1000,
+     "parameters": {"text": "={{ $json.execution.error.message }}"},
+     "credentials": {"slackApi": {"id": "REPLACE_ME", "name": "Slack bot"}}}
+  ],
+  "connections": {"Error Trigger": {"main": [[{"node": "Alert", "type": "main", "index": 0}]]}},
+  "settings": {"executionOrder": "v1"}
+}
