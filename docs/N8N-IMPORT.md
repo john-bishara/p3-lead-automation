@@ -12,7 +12,8 @@ Two files in `integrations/n8n/`:
 | `lead_automation_errors.workflow.json` | Error workflow: Slack alert + dead-letter list when any node fails after its retries |
 
 Target setup: self-hosted n8n 3.4.3 from this repo's `compose.yaml` (profile `n8n`). n8n Cloud cannot reach the
-scoring API on your computer, so it is not the target setup.
+scoring API on your computer, so it is not the target setup. (An n8n Cloud account is not needed for this test: the compose profile runs n8n
+locally for free. Using n8n Cloud instead needs the API on a public HTTPS address first, see docs/DEPLOY.md.)
 
 Time needed: about 60-90 minutes the first time, most of it creating the accounts in step 1.
 
@@ -25,7 +26,7 @@ Time needed: about 60-90 minutes the first time, most of it creating the account
 | HubSpot (free CRM or developer test account) | A **private app** access token | Settings -> Integrations -> Private Apps -> Create. Scopes: `crm.objects.contacts.read`, `crm.objects.contacts.write`. If the note step fails with a 403 that names a missing scope, add that scope. Check on the day that the free tier still allows private apps. |
 | Google Cloud | A **service account** JSON key, with the Google Sheets API enabled | console.cloud.google.com -> APIs & Services -> enable "Google Sheets API" -> Credentials -> Create service account -> Keys -> Add key (JSON). Save the file outside this repo. |
 | Google Sheets | A sheet with a tab named **Leads** | Row 1 headers, exactly: `lead_id, received_at, route, tier, tier_reasons, name, company, email, phone, need, budget_eur, timeline, urgency, n8n_execution`. Share the sheet with the service account's `client_email` as **Editor**. Copy the sheet id from its URL (between `/d/` and `/edit`). |
-| Slack | A Slack app with a **bot token** (`xoxb-...`), scope `chat:write` | api.slack.com/apps -> Create app -> OAuth & Permissions -> add `chat:write` -> Install. Create channel `#leads` and invite the bot (`/invite @yourbot`). |
+| Slack | A Slack app with a **bot token** (`xoxb-...`), scope `chat:write` | api.slack.com/apps -> Create app -> OAuth & Permissions -> add `chat:write` -> Install. Use channel `#lead-alerts` and invite the bot (`/invite @yourbot`). An incoming-webhook URL is **not** enough: the Slack nodes post with the bot token. |
 | A test mailbox with IMAP | Host, port, user, password | For Gmail: turn on IMAP and create an app password. Use a mailbox made for testing. |
 
 Then put two keys of your own in `.env` (copy `.env.example`; generate each value with
@@ -78,7 +79,7 @@ Then open each workflow. Any node with a red warning: open it, pick the credenti
 
 In the main workflow:
 1. **Google Sheets: append lead row** -> Document -> By ID -> paste your sheet id (it says `REPLACE_WITH_YOUR_SHEET_ID`).
-2. Every **Slack** node posts to `#leads`. If your channel has another name, change it in each Slack node
+2. Every **Slack** node posts to `#lead-alerts`. If your channel has another name, change it in each Slack node
    (4 in the main workflow, 1 in the error workflow).
 
 Save.
