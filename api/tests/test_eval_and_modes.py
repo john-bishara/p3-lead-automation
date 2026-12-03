@@ -31,7 +31,7 @@ def test_committed_report_matches_a_fresh_offline_run(split: str) -> None:
             assert fresh["systems"][system][key] == committed["systems"][system][key], (system, key)
 
 
-@pytest.mark.parametrize("split", ["dev", "heldout"])
+@pytest.mark.parametrize("split", ["dev", "heldout", "heldout-live-api"])
 def test_reported_tokens_reproduce_the_reported_cost(split: str) -> None:
     """One cost method: the token totals (extraction AND reply-draft calls) x list price = the dollar total."""
     from lead_agent.cost import estimate_usd

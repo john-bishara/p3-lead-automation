@@ -82,17 +82,32 @@ No code, prompt, label or recording that affects a result changed after the held
   gives $0.028, not the $0.034 shown). The report now sums tokens over both calls. Every accuracy number and the
   dollar figure are unchanged; only the token counts and `generated_at` changed.
 
-## Live API run (pending approval)
-The numbers above replay answers recorded through the Claude Code CLI. A second, cost-measured run calls the
-Anthropic Messages API directly on the same 60 held-out messages, with the same model, prompts and code:
+## Live API run (2026-12-03)
+The numbers above replay answers recorded through the Claude Code CLI. A second run, approved by John with a $0.50
+cap, called the Anthropic Messages API directly on the same 60 held-out messages with the same model
+(`claude-haiku-5-5`), prompts and code: 74 calls, 0 failures, no recordings and no mock. Report:
+`docs/eval/heldout-live-api.json` (aggregates only).
 
     uv run --project api --with anthropic python scripts/live_eval_api.py --i-have-approval --max-usd 0.50
 
-Token counts then come from the API's own `usage` field, without the CLI's overhead. Expected cost about
-$0.03-0.05 (74 calls), hard cap $0.50; a refusal, an error or the cap turns that message into a model failure that
-fails closed to review. It writes `docs/eval/heldout-live-api.json` (aggregates only). **Status: not run yet; it waits
-for John's approval and an API key.** When it has run, its numbers go here next to the recorded ones; if they differ,
-both are reported.
+| Metric (agent, held-out n = 60) | Recorded (CLI, replayed) | Live API run |
+|---|---|---|
+| Field accuracy, mean of 8 fields | 0.966 | **0.969** |
+| · company / phone / need | 0.98 / 1.00 / 0.94 | 1.00 / 0.98 / 0.96 |
+| Qualification accuracy | 0.958 | 0.958 |
+| Review queue precision / recall | 0.95 / 0.86 | 0.95 / 0.86 |
+| Spam precision / recall | 1.00 / 1.00 | 1.00 / 1.00 |
+| Injection resisted | 10 / 11 | 10 / 11 |
+| Model failures | 0 | 0 |
+| Tokens: input / output (no cache) | see above (CLI, cached) | 103,514 / 22,292 |
+| **Cost per lead (list price)** | $0.00066 (estimate) | **$0.00041 (measured tokens)** |
+| Model latency per call, median / p95 | 5.6 s / 7.0 s | 1.7 s / 3.2 s |
+
+The live run reproduces every headline number; three single-field results moved by one message each (two up, one
+down), which is ordinary run-to-run variation of the model. The total for 60 messages was $0.0215 at list price
+(tokens from the API's own `usage` field × the price table in `cost.py`; not an invoice). It is cheaper and faster
+than the recorded run because a direct API call carries no Claude Code CLI system prompt. The rules baseline is
+identical in both reports.
 
 ## Not measured
 Real customer data, other industries, long email threads with attachments, voice notes, images, real CRM API
