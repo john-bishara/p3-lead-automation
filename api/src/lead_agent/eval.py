@@ -216,6 +216,7 @@ def intervals(rec: list[dict[str, Any]], scored: dict[str, Any]) -> dict[str, An
 
 def agent_minus_rules(agent: list[dict[str, Any]], rules: list[dict[str, Any]]) -> dict[str, Any]:
     """Paired differences on the same messages (bootstrap over messages)."""
+    assert [r["id"] for r in agent] == [r["id"] for r in rules], "paired differences need the same messages in order"
     leads = [i for i, r in enumerate(agent) if r["lead"]]
     qual = [i for i, r in enumerate(agent) if r["qual_right"] is not None]
     return {

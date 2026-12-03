@@ -42,11 +42,75 @@ def _report(field: float, injected: str, failures: int = 0) -> dict[str, Any]:
 
 def test_the_gate_fails_on_a_drop_and_passes_on_a_gain() -> None:
     gate = _gate()
-    drops, _ = gate.compare("dev", _report(0.99, "4/5"), _report(0.98, "4/5"))
-    assert drops == ["dev/agent field_accuracy_mean: 0.99 -> 0.98"]
-    drops, _ = gate.compare("dev", _report(0.99, "4/5"), _report(0.99, "3/5"))
+    drops, _ = gate.compare("x", _report(0.99, "4/5"), _report(0.98, "4/5"))
+    assert drops == ["x/agent field_accuracy_mean: 0.99 -> 0.98"]
+    drops, _ = gate.compare("x", _report(0.99, "4/5"), _report(0.99, "3/5"))
     assert drops and "injection_resisted" in drops[0]
-    drops, _ = gate.compare("dev", _report(0.99, "4/5"), _report(0.99, "4/5", failures=1))
+    drops, _ = gate.compare("x", _report(0.99, "4/5"), _report(0.99, "4/5", failures=1))
     assert drops and "model_failures" in drops[0]
-    drops, gains = gate.compare("dev", _report(0.98, "4/5"), _report(0.99, "5/5"))
+    drops, gains = gate.compare("x", _report(0.98, "4/5"), _report(0.99, "5/5"))
     assert drops == [] and len(gains) == 2
+
+
+def test_the_gate_fails_when_a_metric_or_a_system_disappears() -> None:
+    gate = _gate()
+    old = _report(0.99, "4/5")
+    gone = _report(0.99, "4/5")
+    del gone["systems"]["agent"]["spam"]
+    drops, _ = gate.compare("x", old, gone)
+    assert any("spam.precision" in d and "missing" in d for d in drops)
+    nulled = _report(0.99, "4/5")
+    nulled["systems"]["agent"]["field_accuracy_mean"] = None
+    nulled["systems"]["agent"]["est_cost_usd_per_lead"] = None
+    drops, _ = gate.compare("x", old, nulled)
+    assert any("field_accuracy_mean" in d for d in drops) and any("cost" in d for d in drops)
+    drops, _ = gate.compare("dev", old, old)  # dev expects agent AND rules: the baseline lacks rules
+    assert any("dev/rules: system missing" in d for d in drops)
+
+
+def test_the_gate_fails_without_a_baseline(monkeypatch: Any, tmp_path: Any) -> None:
+    gate = _gate()
+    monkeypatch.setattr(gate, "REPORTS", tmp_path)  # no reports at all
+    monkeypatch.setattr(gate, "evaluate", lambda *a, **k: {"systems": {}})
+    assert gate.main([]) == 1
+
+
+def test_the_sweep_agrees_with_the_report_it_belongs_to() -> None:
+    import json
+
+    for split in ("dev", "heldout"):
+        report = json.loads((PROJECT_ROOT / "docs" / "eval" / f"{split}.json").read_text(encoding="utf-8"))
+        agent = report["systems"]["agent"]
+        base = next(r for r in agent["review_sweep"] if r["confidence_below"] == 0.0 and not r["or_rules_disagree"])
+        assert base["missed_reviews"] == agent["review_queue"]["fn"]  # no gate = today's routing
+        everyone = next(r for r in agent["review_sweep"] if r["confidence_below"] > 1)
+        assert everyone["auto_share"] == 0 and everyone["missed_reviews"] == 0
+        for row in agent["review_sweep"]:
+            assert row["auto_share"] + row["review_share"] <= 1.0
+
+
+def test_sweep_on_hand_made_records() -> None:
+    from lead_agent.eval import sweep
+
+    def rec(i: int, auto: bool, conf: float, review_gold: bool = False, qual: bool | None = True,
+            disagrees: bool = False) -> dict[str, Any]:
+        return {"id": str(i), "lead": True, "auto": auto, "review_pred": not auto, "review_gold": review_gold,
+                "confidence": conf, "disagrees": disagrees, "qual_right": qual, "fields_all_right": qual is not False}
+
+    rows = sweep([rec(1, True, 0.95), rec(2, True, 0.7, review_gold=True, qual=False), rec(3, False, 0.9),
+                  rec(4, True, 0.9, disagrees=True)])
+    none = next(r for r in rows if r["confidence_below"] == 0.0 and not r["or_rules_disagree"])
+    assert (none["auto_share"], none["missed_reviews"], none["crm_tier_errors"]) == (0.75, 1, 1)
+    gate8 = next(r for r in rows if r["confidence_below"] == 0.8 and not r["or_rules_disagree"])
+    assert (gate8["auto_share"], gate8["missed_reviews"], gate8["crm_tier_errors"]) == (0.5, 0, 0)
+    flag = next(r for r in rows if r["confidence_below"] == 0.0 and r["or_rules_disagree"])
+    assert flag["auto_share"] == 0.5
+
+
+def test_every_split_matches_the_labelling_guideline() -> None:
+    spec = importlib.util.spec_from_file_location("check_eval_set", PROJECT_ROOT / "scripts" / "check_eval_set.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for split in ("dev", "heldout", "gen"):
+        assert mod.problems(split) == [], split

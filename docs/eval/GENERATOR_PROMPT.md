@@ -1,13 +1,15 @@
 # Brief given to the generator agent (verbatim)
 
-The generated evaluation set `fixtures/dataset/gen/` was written by a separate agent (Claude Sonnet, a different
-model from the Claude Haiku the pipeline uses, and a fresh context that never saw the pipeline code, the prompts or
-the existing 100 messages). This is the brief it received, word for word.
+The generated evaluation set `fixtures/dataset/gen/` was written by a separate agent (per the session record, which the repository cannot prove: Claude Sonnet, a different
+model from the Claude Haiku the pipeline uses, in a fresh context). The brief below *told* it not to open the
+pipeline code, the prompts or the existing 100 messages. The brief and the guideline were written by the agent that
+built the system, and the guideline's tier rule is the system's `config/scoring.yaml` rule. The labels were
+rechecked with `scripts/check_eval_set.py`. This is the brief it received, word for word.
 
 ---
 
 You are writing a **seeded, deterministic Python generator** for an evaluation dataset of inbound sales messages,
-plus its exact labels. You work in the repository at `E:/ai-portfolio/p3-lead-automation`.
+plus its exact labels. You work in the repository at `<repo root>` [local path redacted].
 
 **What you may read:** only `docs/LABELLING_GUIDELINE.md` (the rules for every label), `fixtures/crm_seed/contacts.json`
 (existing CRM contacts, for "existing customer" cases), and this brief. **Do not open** anything under `api/`,

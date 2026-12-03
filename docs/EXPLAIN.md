@@ -412,18 +412,20 @@ All other numbers are unchanged.
 - **Intervals.** Every eval number now has a 95% range. With 60 messages, "0.96" really means "somewhere between
   0.86 and 0.99"; "10 of 11 injections" means anything from 0.62 to 0.98, so it is an example, not a rate. The
   agent-vs-rules gap is measured on the same messages (paired), and it stays clearly above zero.
-- **A second, independent test set.** 340 messages from a generator written by a separate agent (a different Claude
-  model, which never saw the code, prompts or the first dataset). It makes the true facts first and writes the text
+- **A second test set, from a different author.** 340 messages from a generator written by a separate agent (a
+  different Claude model, told not to open the code, prompts or the first dataset). It is not fully independent:
+  its brief and labelling guideline came from the agent that built the system, and the tier rule is the system's. It makes the true facts first and writes the text
   from them, so every label is exact. It covers all months, five extra languages, HTML mail, long threads and 34
   injection attempts. It was frozen in a commit before anything ran on it.
-- **What it showed so far.** The hand-tuned rules drop on it (field accuracy 0.86 -> 0.79, spam recall 0.38 -> 0.10).
+- **What it showed so far (rules baseline only so far).** The hand-tuned rules drop on it (field accuracy 0.86 -> 0.79, spam recall 0.38 -> 0.10).
   The AI agent's answers on it are not recorded yet: that needs a model run John has to approve.
 - **Threshold sweep.** "What if we sent more leads to a person when the model is unsure?" The answer is a curve:
   more reviews, fewer misses. The threshold is chosen on dev only, and dev had no errors to remove, so routing
   stays as it is. Choosing from the held-out curve would be cheating.
-- **Regression gate.** CI replays the eval on every push and fails if any number drops, so a prompt change is
-  tested like code.
+- **Regression gate.** CI replays the eval on every push and compares it with the reports on master: it fails if
+  any tracked number drops (each field, tier, intent, spam and review counts, injections, model failures, cost). A
+  changed prompt fails until its answers are re-recorded, so a prompt change is tested like code.
 - **Interview answer.** "Why trust 0.96?" Because the interval is stated, the test set was frozen before use, the
-  baseline is tuned, and a second, independently generated set exists. "What would you do next?" Have a person
+  baseline is tuned, and a second set from a different author exists. "What would you do next?" Have a person
   label 50 messages blind and report agreement, and record the agent on the 340-message set.
 

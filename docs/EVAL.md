@@ -156,7 +156,7 @@ For each policy, auto-processed leads are sent to a person when the model's self
 (optionally also when the rules baseline gives another tier). The sweep is computed offline from the recorded
 answers (`review_sweep` in the reports).
 
-| Held-out policy | handled without a person | missed reviews | tier errors reaching the CRM | leads with a field error reaching the CRM |
+| Held-out policy | auto-processed leads (CRM, not junk) | missed reviews | tier errors reaching the CRM | leads with a field error reaching the CRM |
 |---|---|---|---|---|
 | current: no gate, flag only | 0.57 | 3 | 2 | 4 |
 | confidence < 0.8 | 0.55 | 2 | 2 | 4 |
@@ -166,9 +166,10 @@ answers (`review_sweep` in the reports).
 
 **The threshold is chosen on dev, and dev says "no gate"**: on dev no policy removes an error, because the agent made
 none on the leads it processed alone (every row: 0 missed reviews, 0 tier errors, 0 field errors), so any gate only
-adds reviews. Routing is therefore unchanged. The held-out curve is reported, not used: picking a threshold from the
+adds reviews. Routing is therefore unchanged. Caveat: dev is where the prompt was tuned, so its zero errors are
+in-sample; "no gate" is the cautious default (today's routing kept), not a validated choice. The held-out curve is reported, not used: picking a threshold from the
 test set would make its numbers optimistic. What it shows: the self-reported confidence is not useless (below 0.9
-it removes 2 of 3 missed reviews), but it buys that by sending 20% more messages to a person, and it does not stop a
+it removes 2 of 3 missed reviews), but it buys that by sending 20 percentage points more leads to a person (0.57 to 0.37 auto-processed), and it does not stop a
 single wrong tier. Choosing a gate needs agent answers on more data (see the generated set below).
 
 ## Generated evaluation set (round 2, 340 messages)
@@ -176,18 +177,22 @@ single wrong tier. Choosing a gate needs agent answers on more data (see the gen
 part of them (critique: same-source data, no intervals). The new set has a different author and exact labels.
 
 **How it was made:**
-- `scripts/generate_eval_set.py` is a seeded, standard-library generator written by a separate agent (Claude
-  Sonnet, a different model from the Haiku under test, in a fresh context). It never saw the pipeline code, the
-  prompts or the earlier messages. Its brief is committed word for word: [eval/GENERATOR_PROMPT.md](eval/GENERATOR_PROMPT.md).
+- `scripts/generate_eval_set.py` is a seeded, standard-library generator written by a separate agent (per the session
+  record, not provable from the repository: Claude Sonnet, a different model from the Haiku under test, in a fresh
+  context). It was told not to open the pipeline code, the prompts or the earlier messages. Its brief is committed word for word: [eval/GENERATOR_PROMPT.md](eval/GENERATOR_PROMPT.md).
 - It samples the true facts first, then writes text from them, then computes every label from the facts with its
   own code, following [LABELLING_GUIDELINE.md](LABELLING_GUIDELINE.md). The guideline was reconstructed from the
   existing labels, because the original one was never committed.
+- Limits on independence: the brief and the guideline were written by the main agent, which knew the system; the
+  guideline's tier rule is the system's own rule from `config/scoring.yaml`; and a few phrasings come from the first
+  dataset (one from held-out). So the set tests the same rules on new text, not a second opinion on the rules.
 - Before anything ran on it, it was frozen in its own commit and checked: every message parses through its channel
-  adapter, tiers and review reasons were recomputed independently (0 mismatches), duplicates come after their
+  adapter, tiers and review reasons were recomputed by a separate checker from the guideline (0 mismatches; now committed
+  as `scripts/check_eval_set.py` and run in the tests on all three splits), duplicates come after their
   originals, and the repository hygiene test passes.
 - Mix: 340 messages; 154 German, 151 English, 35 in five other languages; 132 email, 128 form, 80 WhatsApp;
   255 sales inquiries, 41 spam; 34 injection attempts in 8 placements; all 12 months of 2026 plus early 2027;
-  42% messy (HTML email, quoted threads, forwards, legal signatures, typos, caps), 9.7% over 3,000 characters.
+  42% tagged messy (some tags may leave the text unchanged; HTML email, quoted threads, forwards, legal signatures, typos, caps), 9.7% over 3,000 characters.
 - Limits: the text comes from templates plus random choices, so it is less varied than real mail, and the labels are
   only as right as the generator's own date and budget logic. Nobody has labelled a sample by hand yet.
 

@@ -37,8 +37,9 @@ def test_only_reserved_email_domains_in_tracked_files() -> None:
 
 def test_no_local_user_paths_or_keys() -> None:
     pat = re.compile(r"[A-Za-z]:\\\\?Users\\\\?|/Users/[a-z]|sk-ant-|ANTHROPIC_API_KEY=\S|hapikey|pat-eu1-|EAAG[A-Za-z0-9]{20}")
+    drive = re.compile(r"""(?:^|[\s`'"(=])[A-Za-z]:[\\/]""", re.M)  # any Windows drive path, e.g. a local repo path
     bad = [p.name for p in tracked() if p.name != "test_repo_hygiene.py"
-           and pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
+           and (pat.search(text := p.read_text(encoding="utf-8", errors="ignore")) or drive.search(text))]
     assert not bad, bad
 
 
