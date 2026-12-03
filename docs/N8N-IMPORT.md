@@ -23,7 +23,7 @@ Time needed: about 60-90 minutes the first time, most of it creating the account
 
 | Account | What you need from it | Notes |
 |---|---|---|
-| HubSpot (free CRM or developer test account) | A **private app** access token | Settings -> Integrations -> Private Apps -> Create. Scopes: `crm.objects.contacts.read`, `crm.objects.contacts.write`. If the note step fails with a 403 that names a missing scope, add that scope. Check on the day that the free tier still allows private apps. |
+| HubSpot (free CRM or developer test account) | A **service key** (used as a Bearer token) | Development -> Keys -> Service Keys -> Create, scopes `crm.objects.contacts.read` and `crm.objects.contacts.write`. Private apps are legacy and no longer offered on new accounts; on an older account a private-app token (Settings -> Integrations -> Private Apps) works the same way. If the note step fails with a 403 that names a missing scope, add that scope. EU portals (`app-eu1`) use the same API base URL, `https://api.hubapi.com`. |
 | Google Cloud | A **service account** JSON key, with the Google Sheets API enabled | console.cloud.google.com -> APIs & Services -> enable "Google Sheets API" -> Credentials -> Create service account -> Keys -> Add key (JSON). Save the file outside this repo. |
 | Google Sheets | A sheet with a tab named **Leads** | Row 1 headers, exactly: `lead_id, received_at, route, tier, tier_reasons, name, company, email, phone, need, budget_eur, timeline, urgency, n8n_execution`. Share the sheet with the service account's `client_email` as **Editor**. Copy the sheet id from its URL (between `/d/` and `/edit`). |
 | Slack | A Slack app with a **bot token** (`xoxb-...`), scope `chat:write` | api.slack.com/apps -> Create app -> OAuth & Permissions -> add `chat:write` -> Install. Use channel `#lead-alerts` and invite the bot (`/invite @yourbot`). An incoming-webhook URL is **not** enough: the Slack nodes post with the bot token. |
@@ -67,7 +67,7 @@ Use exactly these names; the nodes look for them.
 | Credential name | Type in n8n | Fields |
 |---|---|---|
 | `Lead Agent API key` | Header Auth | Name: `Authorization` · Value: `Bearer <your LEAD_AGENT_REVIEWER_KEY>` |
-| `HubSpot private app` | HubSpot Service Key (App Token) | the private-app token |
+| `HubSpot private app` | HubSpot Service Key (App Token) | the service key (or an older private-app token); the credential keeps this name because the nodes look for it |
 | `Google service account` | Google Service Account API | service account email + private key from the JSON file |
 | `Slack bot` | Slack API | the bot token |
 | `IMAP mailbox` | IMAP | host, port (993), user, password, SSL on |
