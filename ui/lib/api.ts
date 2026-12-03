@@ -94,10 +94,11 @@ export type LeadDetail = {
 
 export class ApiError extends Error {}
 
-const REVIEWER = { "x-reviewer": "demo reviewer" };
-
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/${path}`, { cache: "no-store", ...init });
+  if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.href = "/login";  // not signed in, or the session expired
+  }
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) throw new ApiError((data && data.detail) || `HTTP ${res.status}`);
@@ -107,12 +108,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 function post<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}): Promise<T> {
   return call<T>(path, {
     method: "POST",
-    headers: { "content-type": "application/json", ...REVIEWER, ...headers },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
 
+export type Me = { user: string; role: "reviewer" | "admin" };
+
 export const api = {
+  me: () => call<Me>("me"),
+  login: (username: string, password: string) => post<{ user: string; role: string }>("login", { username, password }),
+  logout: () => post<{ ok: boolean }>("logout"),
   overview: () => call<Overview>("overview"),
   leads: () => call<Lead[]>("leads"),
   lead: (id: string) => call<LeadDetail>(`leads/${id}`),
@@ -127,8 +133,7 @@ export const api = {
   setOutage: (on: boolean) => post<{ hubspot_outage: boolean }>("demo/crm-outage", { on }),
   resolve: (id: string, action: "accept" | "junk" | "dismiss", fields?: Partial<Fields>) =>
     post<{ crm?: string | { written_by: "n8n"; handed_off: boolean }; tier?: string }>(`review/${id}/resolve`, { action, fields }),
-  // The approve click asks the UI server for a signed, single-use token (the server adds the reviewer key),
-  // then uses it once, right away.
+  // The approve click asks for a signed, single-use token as the signed-in user, then uses it once, right away.
   approveDraft: async (id: string) => {
     const { token } = await post<{ token: string }>(`drafts/${id}/approval-token`, {});
     return post<{ outbox_file: string; sent: boolean }>(`drafts/${id}/approve`, { token });

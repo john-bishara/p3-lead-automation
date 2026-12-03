@@ -16,7 +16,7 @@ The steps below need accounts, keys or a host. Only the project owner can do the
 | 6 | Choose a host (a small VM with Docker is enough) | anything reachable from the internet | TODO |
 | 6b | n8n Cloud instead of the self-hosted profile: give the API a public HTTPS address (reverse proxy or tunnel), add that host to the API's host allowlist (`host_allowlist` in `config.py`, today fixed to localhost names), and point the workflow's three API URLs at it | using an n8n Cloud account | TODO |
 | 7 | HTTPS in front of n8n and the API (reverse proxy such as Caddy), set `WEBHOOK_URL` in compose to the public n8n URL | public web form, Slack approval links that work outside your computer | TODO |
-| 8 | Put the review UI behind a login (SSO or at least basic auth at the proxy) | the UI has no login today | TODO |
+| 8 | Put the review UI behind a login | own login with roles and signed sessions; SSO and login rate limits are not done | DONE (basic) |
 | 9 | A model provider with a data-processing agreement behind `LLMClient` (the `claude-cli` mode is for local tests only) | real leads scored by the model | TODO |
 | 10 | Give the API a persistent volume (the demo compose keeps its data in memory, `tmpfs`, so a restart empties it), back it up together with `n8n_data`, and run the retention job (`python -m lead_agent.retention`) on a schedule | GDPR retention, recovery | TODO |
 

@@ -118,7 +118,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         sent = request.headers.get("authorization", "")
         if sent.startswith("Session "):
             return read_session(settings.approval_secret, sent.removeprefix("Session "), users)
-        if sent.startswith("Bearer ") and hmac.compare_digest(sent.encode(), f"Bearer {settings.reviewer_key}".encode()):
+        service = f"Bearer {settings.reviewer_key}".encode()
+        if sent.startswith("Bearer ") and hmac.compare_digest(sent.encode(), service):
             return SERVICE
         return None
 

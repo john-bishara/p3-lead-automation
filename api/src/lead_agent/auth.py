@@ -22,7 +22,7 @@ ROLES = ("reviewer", "admin")
 PBKDF2_ITERATIONS = 200_000
 SESSION_TTL_SECONDS = 8 * 3600
 # The offline demo has one built-in account. load_settings refuses it when a live CRM backend is selected.
-DEMO_USER, DEMO_PASSWORD = "demo", "demo-password-change-me"  # noqa: S105 - public demo value, refused in live mode
+DEMO_USER, DEMO_PASSWORD = "demo", "demo-password-change-me"
 
 
 @dataclass(frozen=True)

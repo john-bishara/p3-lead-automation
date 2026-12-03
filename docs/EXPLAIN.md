@@ -82,7 +82,7 @@ One line per node, then ten interview questions with short answers. Files: `inte
    the review route, which only posts to Slack. On the held-out set 10 of 11 injections were fully stopped.
 
 10. **What would you change for production?**
-    HTTPS and a public URL for n8n, a login in front of the review UI, a model provider with a data-processing
+    HTTPS and a public URL for n8n, SSO in front of the review UI, a model provider with a data-processing
     agreement, a persistent and backed-up database, and alerts on the error workflow itself. The list is in
     `docs/DEPLOY.md`.
 
@@ -142,4 +142,27 @@ An independent code review of the two changes above found gaps. They are fixed:
 - **A dead letter is claimed before it is replayed**, and the database allows one lead per message, so a double
   click cannot score a message twice.
 - **When n8n's own retry of "Score lead" works after a crash**, the pipeline dead letter from the crash is closed.
+
+### Login: who did what is no longer a claim
+**What was wrong.** Most of the API had no login: anyone who could reach it could read every lead or accept a
+review. The reviewer's name came from a header the caller set themselves, so the audit log could be faked.
+
+**What it does now.**
+- People sign in with a user name and password on the review UI. The API checks the password against a PBKDF2 hash
+  and returns a session token that is signed and expires after 8 hours. The UI keeps it in a cookie that the page's
+  own script cannot read, and its server passes it on to the API.
+- Every route that shows personal data or changes something needs that session. The public web form and the
+  WhatsApp webhook stay open, because leads must be able to reach them.
+- n8n is not a person. It keeps its service key and can only score leads, ask for approval tokens, approve after a
+  Slack click, and file dead letters. It cannot read the lead list.
+- The audit log and the approved reply name the signed-in user. A name in a header is ignored.
+- Two roles: reviewer, and admin. Only an admin can load demo data or switch on the simulated outage.
+
+**How it is tested.** `api/tests/test_auth.py` calls every route without credentials and expects 401. It also
+checks that a forged, expired or altered token is refused, that a removed user or a changed role ends the session,
+and that the audit actor is the signed-in user even if a header says otherwise. The UI tests check that the proxy
+passes on only the session cookie, never a browser header.
+
+**Limits.** No SSO, no password reset, no lock-out after failed logins. The demo account is public; the API refuses
+it when a live CRM is set up.
 

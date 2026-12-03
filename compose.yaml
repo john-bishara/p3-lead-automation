@@ -16,6 +16,8 @@ services:
       LEAD_AGENT_ALERT_WEBHOOK_URL: ${LEAD_AGENT_ALERT_WEBHOOK_URL:-}
       LEAD_AGENT_REVIEWER_KEY: ${LEAD_AGENT_REVIEWER_KEY:-demo-reviewer-key-change-me}
       LEAD_AGENT_APPROVAL_SECRET: ${LEAD_AGENT_APPROVAL_SECRET:-demo-approval-secret-change-me}
+      # People who may sign in to the review UI (scripts/hash_password.py). Empty: the offline demo account.
+      LEAD_AGENT_USERS: ${LEAD_AGENT_USERS:-}
       LEAD_AGENT_N8N_REPLAY_URL: ${LEAD_AGENT_N8N_REPLAY_URL:-http://n8n:5678/webhook/lead-form}
     volumes:
       - ./fixtures:/app/fixtures:ro
@@ -36,7 +38,6 @@ services:
       - "127.0.0.1:3004:3004"
     environment:
       API_URL: http://api:8004
-      LEAD_AGENT_REVIEWER_KEY: ${LEAD_AGENT_REVIEWER_KEY:-demo-reviewer-key-change-me}
     depends_on:
       api:
         condition: service_healthy

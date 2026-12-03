@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { countBy, eur, ms, needLabel, share, sourceLabel, statusLabel, timelineLabel, usdCents } from "./format.ts";
-import { FORWARDED_HEADERS, isSafePath, postRefusal, reviewerAuthHeader } from "./proxy-guard.ts";
+import { FORWARDED_HEADERS, isSafePath, postRefusal, sessionAuthHeader } from "./proxy-guard.ts";
 
 test("money and cost formatting never shows NaN", () => {
   assert.equal(eur(25000), "€25.000");
@@ -45,12 +45,13 @@ test("proxy guard", () => {
   assert.equal(postRefusal({ origin: null, site: null, contentType: "text/plain" }), "content-type must be application/json");
 });
 
-test("reviewer key is added server-side only for minting an approval token", () => {
-  assert.equal(reviewerAuthHeader("drafts/dr_abc123/approval-token", "POST", "k"), "Bearer k");
-  assert.equal(reviewerAuthHeader("drafts/dr_abc123/approve", "POST", "k"), null);
-  assert.equal(reviewerAuthHeader("drafts/dr_abc123/approval-token", "GET", "k"), null);
-  assert.equal(reviewerAuthHeader("drafts/../x/approval-token", "POST", "k"), null);
-  assert.equal(reviewerAuthHeader("drafts/dr_abc123/approval-token", "POST", undefined), null);
-  assert.ok(!(FORWARDED_HEADERS as readonly string[]).includes("authorization"));
-  assert.ok(!(FORWARDED_HEADERS as readonly string[]).includes("x-human-click"));
+test("the API sees who is signed in only through the httpOnly session cookie", () => {
+  const tok = "s1.eyJ1IjoiZGVtbyJ9.abcdefghijklmnopqrstuvwxyz012345";
+  assert.equal(sessionAuthHeader(tok), `Session ${tok}`);
+  assert.equal(sessionAuthHeader(undefined), null);
+  assert.equal(sessionAuthHeader(""), null);
+  assert.equal(sessionAuthHeader("Bearer demo-reviewer-key-change-me"), null); // never a service key from a cookie
+  assert.equal(sessionAuthHeader(tok + "\r\nx-evil: 1"), null); // no header injection
+  // nothing the browser sends is passed through: not Authorization, not the old x-reviewer or X-Human-Click
+  assert.equal(FORWARDED_HEADERS.length, 0);
 });

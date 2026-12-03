@@ -30,8 +30,14 @@
   15 minutes from the UI, 24 hours for the n8n Slack link (capped at 24 hours).
 - The n8n approval link is n8n's own resume URL (n8n adds its signature) plus our token. Anyone who can read the
   Slack message can click it while it is valid, so the Slack channel is part of the trust boundary.
-- Demo limitation: the review UI has no login. Anyone who can open it (it listens on 127.0.0.1 only) can press
-  Approve, and the reviewer name is a demo header. Production: put the UI behind SSO and take the identity from it.
+- Login: every API route that shows personal data or changes something needs a signed-in person (an 8-hour session
+  token, HMAC-signed, in an httpOnly SameSite=Strict cookie that page scripts cannot read) or, for the few routes n8n
+  calls, the service key. A test calls every route without credentials and expects 401. Passwords are stored as
+  PBKDF2-SHA256 hashes (200,000 rounds) in `LEAD_AGENT_USERS`. The audit log and approved replies name the signed-in
+  user; a header the caller sets (the old `x-reviewer`) is ignored. Roles: reviewer, and admin (also demo load and
+  the outage switch). The n8n key cannot read leads (403).
+- Login limits: no SSO, no password reset, no lock-out or rate limit on failed logins (they are logged), and the
+  offline demo account (`demo`) is public; the API refuses to start with it when a live CRM backend is selected.
 - The default secret and key in the code are marked demo values; set your own in `.env` before using real data.
 
 ## Outbound

@@ -106,8 +106,8 @@ explicit approval flag and a dollar cap. A client deployment would use a provide
 `uv run --project api python -m lead_agent.mcp_server` (stdio). Read-only tools: `list_leads`, `get_lead`,
 `list_review_queue`, `list_dead_letters`, `list_drafts`, `get_metrics`, with emails and phones masked. One write
 tool, `approve_draft(draft_id, approval_token)`: the token is signed (HMAC-SHA256), single-use, expiring and bound
-to the draft's content. It is minted only by `POST /api/drafts/{id}/approval-token`, which needs the reviewer key
-(added server-side by the UI proxy for the Approve button, or sent by n8n). The MCP server has no tool that mints
+to the draft's content. It is minted only by `POST /api/drafts/{id}/approval-token`, which needs a signed-in person (the
+UI's session) or n8n's service key. The MCP server has no tool that mints
 tokens and does not know the key, so an MCP client cannot approve on its own.
 
 ## n8n
@@ -143,5 +143,5 @@ Two workflows in `integrations/n8n/`, written for self-hosted n8n 3.4.3 (compose
 - CRM and sheet are simulated by default; the live clients are unit-tested but have not run against real accounts.
   Mailbox and WhatsApp are simulated. Real APIs have quirks (rate limits per portal, property validation, media
   messages) that are not exercised.
-- Single-process SQLite; the reviewer identity is a demo header (production needs SSO / RBAC).
+- Single-process SQLite; people sign in with the API's own login (two roles), not SSO.
 - The rules baseline was built and tuned on the same dev split as the prompt; both are compared on held-out only.
