@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS jobs (
   attempts INTEGER NOT NULL DEFAULT 0, lease_until TEXT, error TEXT, created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, lease_until);
+CREATE TABLE IF NOT EXISTS followups (
+  id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, draft_id TEXT NOT NULL, step INTEGER NOT NULL, to_addr TEXT NOT NULL,
+  subject TEXT NOT NULL, body TEXT NOT NULL, due_at TEXT NOT NULL, status TEXT NOT NULL, stop_reason TEXT,
+  transport TEXT, transport_ref TEXT, created_at TEXT NOT NULL, claimed_at TEXT, sent_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (draft_id, step));
+CREATE INDEX IF NOT EXISTS followups_due ON followups(status, due_at);
 CREATE TABLE IF NOT EXISTS model_spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS contacts (
   id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
@@ -164,6 +171,10 @@ class Store:
                             "ELSE json_object('crm_writer', json_extract(meta, '$.crm_writer')) END "
                             "WHERE created_at < ? AND purged = 0", (cutoff,))
             c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
+            # follow-ups: an erased lead is never mailed again, and its address and texts go too
+            c.execute("UPDATE followups SET status = CASE WHEN status = 'scheduled' THEN 'stopped' ELSE status END, "
+                      "stop_reason = CASE WHEN status = 'scheduled' THEN 'personal data purged' ELSE stop_reason END, "
+                      "to_addr = '', subject = '[purged]', body = '[purged]' WHERE created_at < ?", (cutoff,))
             c.execute("UPDATE leads SET fields = '{}', match_email = NULL, match_phone = NULL, match_name = NULL "
                       "WHERE created_at < ?", (cutoff,))
             # closed dead letters no longer need their payload; open ones stay replayable until a person acts

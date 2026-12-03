@@ -333,7 +333,8 @@ lead loses value with every minute nobody answers.
   sizes for the fictional companies, and no network. The domain is first checked as a name: no IP address,
   localhost or internal name. That is only a first filter: a name like `127.0.0.1.nip.io` passes it and still
   points at this machine. A real lookup must also resolve the name and refuse private or loopback addresses on
-  every connection. Nothing is fetched today. A domain that fails the name check gets no business-email points. The score is shown on the lead and sent to HubSpot. It never changes the tier or the route, so the
+  every connection. Nothing is fetched today. A domain that fails the name check gets no business-email points. The
+  score is shown on the lead and sent to HubSpot. It never changes the tier or the route, so the
   measured tier accuracy is unchanged.
 - **Owner.** Each sales inquiry is matched to a territory (country and postcode prefix) and gets the next owner in
   that territory's rotation. The rotation counter lives in the database and moves in one statement, so two workers
@@ -372,3 +373,37 @@ All other numbers are unchanged.
 - the HubSpot properties;
 - one escalation per slow hot lead, and none after approval;
 - client selection and checks on client files.
+
+## Follow-up loop (round 2, item 4)
+- **What happens after approval.** When a person approves a reply, the same database transaction queues the reply
+  itself (step 0, due at once) and up to three follow-ups (days 2, 5 and 9 in both demo configs). Doing it in one
+  transaction means an approved reply is never left unsent because of a crash in between.
+- **Personal, but fixed text.** The follow-ups come from templates in `config/clients/<client>.yaml`, in German or
+  English to match the reply, filled with a greeting ("Hallo Lena," or "Guten Tag," when there is no usable first
+  name), the need ("zu Ihrer Wärmepumpe") and the booking link. No model writes them. The draft card shows them,
+  filled in, before the person approves, and approval fixes them.
+- **Lead text stays text.** Placeholders are filled in one pass, so a name typed as "{company}" is not expanded.
+  Only a plain first name is used. Subjects and headers are kept on one line, so a line break in a name or a model
+  subject cannot add an email header such as Bcc.
+- **Stop on reply.** When a new message (not spam) arrives from the same email address, the remaining follow-ups
+  are set to "stopped". The approved reply itself is not stopped. A person can also stop them with the
+  "Stop follow-ups" button.
+- **Sending.** The worker sends due mails once a minute. It first claims each mail ("sending"), then sends, then
+  records "sent". Two workers never send the same mail. Step 2 goes only after step 1 was sent, and one step per
+  lead per minute, so a worker that was down does not fire the whole sequence at once. Approving a newer reply to
+  the same address ends the older sequence.
+- **Retries only when it is safe.** If Gmail could not be reached, rate-limited the request or refused the token,
+  nothing was sent, so the mail is tried again after 5 and then 10 minutes. After three tries it is "failed" with
+  an alert, and a person can requeue it. A person can also requeue an "unknown" mail after checking the mailbox.
+- **Never twice.** Sending an email cannot be undone or checked safely. If the result is unknown (a timeout, a
+  server error, or a worker that died while sending), the mail is marked "unknown", an alert goes out, and it is
+  never re-sent automatically.
+- **Mock first.** By default the mailer writes `.eml` files to `data/outbox/followups`: nothing leaves the machine.
+  Real sending through the Gmail API needs `LEAD_AGENT_GMAIL_SEND=1`, an access token and a sender address; the API
+  refuses to start with the switch on and either one missing, and also with the public demo login or secrets
+  (the same rule as a live CRM). A plain access token expires after about an hour, so the Gmail path is for a
+  supervised send test only. The Gmail path is tested with a fake HTTP transport
+  only. A live send test needs John's account.
+- **Interview answer.** "Why not let n8n send the follow-ups?" The stop-on-reply rule needs to see every inbound
+  message, and the API already does. Keeping the sequence next to the inbound pipeline means one place decides
+  whether a lead has answered.

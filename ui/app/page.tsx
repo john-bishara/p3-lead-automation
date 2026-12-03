@@ -5,6 +5,7 @@ import {
   api,
   ApiError,
   type Alert,
+  type ApproveResult,
   type AuditEvent,
   type DeadLetter,
   type Draft,
@@ -17,6 +18,14 @@ import {
 } from "@/lib/api";
 import { eur, ms, needLabel, share, sourceLabel, statusLabel, timelineLabel, usdCents } from "@/lib/format";
 import { Button, Empty, Pill, Tile, statusTone, tierTone } from "./desk/parts";
+
+// After approval the reply and its follow-ups are queued for the mailer (a mock outbox unless real Gmail is on).
+function approvedNotice(r: ApproveResult): string {
+  const followups = r.queued_mails.filter((m) => m.step > 0).length;
+  if (r.queued_mails.length === 0) return "Approved. No email address: answer this lead on its own channel.";
+  const where = r.mail_transport === "gmail" ? "sent through Gmail" : "written to the mock outbox (nothing leaves the machine)";
+  return `Approved: the reply and ${followups} follow-up${followups === 1 ? "" : "s"} are queued and will be ${where}.`;
+}
 
 type Tab = "leads" | "runs" | "review" | "drafts" | "failures" | "audit";
 
@@ -330,13 +339,33 @@ function Drafts({ drafts, busy, act }: { drafts: Draft[]; busy: boolean; act: Ac
             <span className="text-xs text-muted">to {d.fields.name ?? "lead"} · {d.language} · {d.source.startsWith("model") ? "AI-generated (KI-generiert)" : `template: ${d.source}`}</span>
           </div>
           <pre className="mt-2 whitespace-pre-wrap rounded border border-line bg-panel p-2 text-sm">{d.body}</pre>
+          {d.status === "pending_approval" && d.followup_preview?.length ? (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-muted">
+                Approving also sends {d.followup_preview.length} follow-up{d.followup_preview.length === 1 ? "" : "s"} (they stop if the lead writes back)
+              </summary>
+              {d.followup_preview.map((f) => (
+                <div key={f.step} className="mt-2">
+                  <div className="text-xs text-muted">Follow-up {f.step} · due {f.due_at.slice(0, 10)} · {f.subject}</div>
+                  <pre className="mt-1 whitespace-pre-wrap rounded border border-line bg-panel p-2">{f.body}</pre>
+                </div>
+              ))}
+            </details>
+          ) : null}
           {d.status === "pending_approval" ? (
             <div className="mt-2 flex gap-2">
-              <Button kind="primary" disabled={busy} onClick={() => act(() => api.approveDraft(d.id), "Approved: written to the outbox. Nothing was sent.")}>
-                Approve to outbox
+              <Button kind="primary" disabled={busy} onClick={() => act(() => api.approveDraft(d.id), approvedNotice)}>
+                Approve reply + follow-ups
               </Button>
               <Button kind="danger" disabled={busy} onClick={() => act(() => api.rejectDraft(d.id), "Draft rejected.")}>
                 Reject
+              </Button>
+            </div>
+          ) : d.status === "approved" ? (
+            <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+              <span>Up to 3 follow-ups with the booking link; they stop by themselves when the lead writes back.</span>
+              <Button kind="danger" disabled={busy} onClick={() => act(() => api.stopFollowups(d.lead_id), (r) => `Follow-ups stopped: ${r.stopped}.`)}>
+                Stop follow-ups
               </Button>
             </div>
           ) : null}

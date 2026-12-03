@@ -58,9 +58,12 @@ def load_client(path: Path, root: Path) -> ClientConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if raw.get("name") != path.stem:
         raise ValueError(f"{path.name}: 'name' must be {path.stem!r}")
-    unknown = set(raw.get("fit", {}).get("weights", {})) - {"business_email", "country", "size"}
+    weights = (raw.get("fit") or {}).get("weights") or {}
+    unknown = set(weights) - {"business_email", "country", "size"}
     if unknown:
         raise ValueError(f"{path.name}: unknown fit weights {sorted(unknown)}")
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in weights.values()):
+        raise ValueError(f"{path.name}: fit weights must be whole numbers")
     try:
         cfg = _client_from(raw, root)
     except (KeyError, TypeError) as exc:
@@ -70,8 +73,8 @@ def load_client(path: Path, root: Path) -> ClientConfig:
 
 
 def _client_from(raw: dict[str, Any], root: Path) -> ClientConfig:
-    fit = raw.get("fit", {})
-    routing = raw.get("routing", {})
+    fit = raw.get("fit") or {}
+    routing = raw.get("routing") or {}
     enrichment = fit.get("enrichment_file")
     return ClientConfig(
         name=str(raw["name"]), label=str(raw.get("label", raw["name"])),
@@ -109,7 +112,8 @@ _INTERNAL_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home", ".co
 
 
 def is_public_domain(domain: str) -> bool:
-    """Only a public-looking host name may ever be sent to an enrichment service (SSRF guard)."""
+    """Only a public-looking host name may ever be sent to an enrichment service.
+    A name-only first filter, not an SSRF guard on its own (see the module note)."""
     d = domain.strip().lower().rstrip(".")
     try:
         ipaddress.ip_address(d.strip("[]"))

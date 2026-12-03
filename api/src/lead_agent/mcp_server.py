@@ -17,6 +17,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from .drafts import ApprovalError, approve
+from .followup import FollowupPlan, load_plan
 from .store import Store
 
 READ_TOOLS = ("list_leads", "get_lead", "list_review_queue", "list_dead_letters", "get_metrics", "list_drafts")
@@ -46,8 +47,10 @@ def _mask_fields(raw: str | None) -> dict[str, Any]:
 class LeadTools:
     """Plain-Python implementations (unit-tested directly and wrapped by the MCP server)."""
 
-    def __init__(self, store: Store, outbox_dir: Any, approval_secret: str) -> None:
+    def __init__(self, store: Store, outbox_dir: Any, approval_secret: str, plan: FollowupPlan | None = None
+                 ) -> None:
         self.store = store
+        self.plan = plan
         self.outbox_dir = outbox_dir
         self.approval_secret = approval_secret
 
@@ -99,11 +102,11 @@ class LeadTools:
 
     def approve_draft(self, draft_id: str, approval_token: str) -> dict[str, Any]:
         try:
-            path = approve(self.store, self.approval_secret, self.outbox_dir, draft_id, approval_token,
-                           actor="mcp (token issued to a reviewer)")
+            path, queued = approve(self.store, self.approval_secret, self.outbox_dir, draft_id, approval_token,
+                                   actor="mcp (token issued to a reviewer)", plan=self.plan)
         except ApprovalError as exc:
             return {"ok": False, "error": str(exc)}
-        return {"ok": True, "outbox_file": path.name, "sent": False}
+        return {"ok": True, "outbox_file": path.name, "sent": False, "queued_mails": queued}
 
 
 def build_server(tools: LeadTools) -> MCPServer:
@@ -141,8 +144,9 @@ def build_server(tools: LeadTools) -> MCPServer:
 
     @server.tool(annotations=_GATED)
     def approve_draft(draft_id: str, approval_token: str) -> dict[str, Any]:
-        """Approve a pending draft into the outbox (nothing is sent). Requires the single-use token a person got by
-        clicking Approve in the review UI; without it the call is refused."""
+        """Approve a pending draft: queues it and its follow-ups for the mailer (mock outbox unless Gmail is on).
+        Requires the single-use token a person got by clicking Approve in the review UI; without it the call is
+        refused."""
         return tools.approve_draft(draft_id, approval_token)
 
     return server
@@ -152,7 +156,9 @@ def main() -> None:
     from .config import load_settings
 
     settings = load_settings()
-    build_server(LeadTools(Store(settings.db_path), settings.outbox_dir, settings.approval_secret)).run("stdio")
+    tools = LeadTools(Store(settings.db_path), settings.outbox_dir, settings.approval_secret,
+                      load_plan(settings.client_file()))
+    build_server(tools).run("stdio")
 
 
 if __name__ == "__main__":

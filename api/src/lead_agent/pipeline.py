@@ -20,6 +20,7 @@ from .dedupe import find_match, match_keys
 from .drafts import make_draft, save_draft
 from .extract_llm import model_extract
 from .extract_rules import rules_extract
+from .followup import stop_for_contact
 from .llm import LLMClient
 from .models import Extraction, InboundMessage, LeadFields
 from .normalize import injection_hits, is_automated_sender
@@ -382,6 +383,9 @@ class Pipeline:
             "reasons": tier_reasons, "confidence": ex.confidence, "issues": issues,
             "crm_status": {"junk": "not_written (spam)", "review": "waiting_for_review"}.get(status, "pending"),
             "created_at": now_iso(), **match_keys(ex.fields.model_dump()), **b2b})
+        if not is_spam:  # the lead wrote back: no more follow-ups to them (spam cannot stop someone else's)
+            for addr in {ex.fields.email, msg.sender_email} - {None}:
+                stop_for_contact(self.store, addr, f"the lead wrote again (message {message_id})")
         result = RunResult(message_id=message_id, status=status, run_id=run_id, lead_id=lead_id, tier=tier,
                            review_reasons=reasons, extraction=ex, match_target=match.target if match else None,
                            rules_tier=rules_tier)

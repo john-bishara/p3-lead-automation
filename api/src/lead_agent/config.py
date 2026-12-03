@@ -59,6 +59,10 @@ class Settings:
     client: str = "solar-residential"  # config/clients/<client>.yaml: fit score, territories, owners, speed to lead
     model: str = "claude-haiku-5-5"
     cli_timeout_s: float = 120.0
+    # Follow-ups: written to data/outbox/followups (mock) unless LEAD_AGENT_GMAIL_SEND=1 (real mail via Gmail API)
+    gmail_send: bool = False
+    gmail_access_token: str = ""
+    gmail_from: str = ""
     worker_mode: str = "inline"  # inline: channel messages are processed in the request | background: by a worker
     worker_threads: int = 2
     max_usd_per_month: float = 5.0  # anthropic-api mode: hard cap on model spend per calendar month (UTC)
@@ -119,6 +123,10 @@ class Settings:
             raise ValueError(f"no client config {path.name} in config/clients/")
         return load_client(path, PROJECT_ROOT)
 
+    def client_file(self) -> Path:
+        self.client_config()  # validates the name
+        return PROJECT_ROOT / "config" / "clients" / f"{self.client}.yaml"
+
     def users(self) -> dict[str, User]:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
@@ -157,6 +165,9 @@ def load_settings(**overrides: Any) -> Settings:
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
         client=env.get("LEAD_AGENT_CLIENT", "").strip() or s.client,
         model=env.get("LEAD_AGENT_MODEL", s.model),
+        gmail_send=env.get("LEAD_AGENT_GMAIL_SEND", "").strip() == "1",
+        gmail_access_token=env.get("LEAD_AGENT_GMAIL_ACCESS_TOKEN", "").strip(),
+        gmail_from=env.get("LEAD_AGENT_GMAIL_FROM", "").strip(),
         worker_mode=env.get("LEAD_AGENT_WORKER", "").strip() or s.worker_mode,
         worker_threads=_int("LEAD_AGENT_WORKER_THREADS", env.get("LEAD_AGENT_WORKER_THREADS", ""), s.worker_threads),
         max_usd_per_month=_usd(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", ""), s.max_usd_per_month),
@@ -178,17 +189,21 @@ def load_settings(**overrides: Any) -> Settings:
         n8n_replay_url=env.get("LEAD_AGENT_N8N_REPLAY_URL", ""),
     )
     s = replace(s, **overrides) if overrides else s
-    live = s.hubspot_backend == "live" or s.sheets_backend == "live"
+    # real Gmail sending counts as live too: mail to real people must not hang on the public demo login
+    live = s.hubspot_backend == "live" or s.sheets_backend == "live" or s.gmail_send
     demo = s.approval_secret == Settings.approval_secret or s.reviewer_key == Settings.reviewer_key
     if (live or s.users_spec) and demo:
-        why = "a live CRM backend is selected" if live else "LEAD_AGENT_USERS is set"
+        why = "a live CRM backend or real Gmail is selected" if live else "LEAD_AGENT_USERS is set"
         raise ValueError(f"{why}: set your own LEAD_AGENT_APPROVAL_SECRET and LEAD_AGENT_REVIEWER_KEY "
                          "(the demo values are public, so anyone could forge a session or call as n8n)")
     if s.users_spec and s.pseudonym_salt == Settings.pseudonym_salt:
         raise ValueError("LEAD_AGENT_USERS is set: set your own LEAD_AGENT_PSEUDONYM_SALT (with the public demo "
                          "salt, a name typed at a failed login could be recovered from the audit trail)")
     if live and not s.users_spec:
-        raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
+        raise ValueError("a live CRM backend or real Gmail is selected: set LEAD_AGENT_USERS (the demo login is "
+                         "public)")
+    if s.gmail_send and not (s.gmail_access_token and "@" in s.gmail_from):
+        raise ValueError("LEAD_AGENT_GMAIL_SEND=1 needs LEAD_AGENT_GMAIL_ACCESS_TOKEN and LEAD_AGENT_GMAIL_FROM")
     if s.worker_mode not in ("inline", "background"):
         raise ValueError(f"LEAD_AGENT_WORKER must be inline or background, got {s.worker_mode!r}")
     if not 1 <= s.worker_threads <= 16:

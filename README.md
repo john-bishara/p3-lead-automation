@@ -19,7 +19,8 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 | Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live modes: `LEAD_AGENT_MODE=claude-cli` (local Claude Code) or `anthropic-api` (Messages API, key from the environment, monthly spend cap kept in the database; built and tested with a fake client, not run as a service). |
 | Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). |
 | Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
-| Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
+| Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). |
+| Sending the approved reply and up to 3 follow-ups | The sequence is real code (scheduled, stops when the lead writes back, never sends twice). The mailer is **simulated by default**: `.eml` files in `data/outbox/followups`, **no email is sent**. A Gmail API mailer exists behind `LEAD_AGENT_GMAIL_SEND=1` (off by default, refused with the demo login); it is tested against a fake HTTP transport and **has not sent a real mail**. The booking link is a placeholder (`booking.example`). |
 | HubSpot | **Real through n8n**: the import test (2026-12-03) created contacts and notes in a HubSpot test portal. In the API itself it is simulated by default (in-process mock); the API's own live client (`LEAD_AGENT_HUBSPOT=live`) is unit-tested against HubSpot's documented responses but **not yet run against a real portal**. |
 | Google Sheets | **Real through n8n** (service account; rows appended in the import test). In the API itself: CSV by default; its own live client (`LEAD_AGENT_SHEETS=live`) is unit-tested, **not yet run against a real sheet**. |
 | Mailbox | Simulated in the API (a folder of `.eml` files). The n8n IMAP trigger ran against a real Gmail test inbox in the import test; mail from no-reply / bounce senders is dropped as junk. |
@@ -123,7 +124,14 @@ What it does not have that they do:
 - The fit score's company size comes from a mocked enrichment file (invented sizes for the fictional companies), and
   the fit score has no labels, so its accuracy is not measured. The B2B client is a demo configuration on the same
   extraction schema as the solar client.
-- Approved replies are written to a folder, not sent.
+- Approved replies and follow-ups are written to a folder, not sent, unless real Gmail is switched on; that switch
+  has not been tried with a real account. A follow-up whose send result is unknown (timeout) is never re-sent:
+  a person checks the mailbox. The booking link is a placeholder, not a real calendar.
+- The follow-up texts are fixed templates from the client config. The reviewer sees them, filled in for this lead,
+  on the draft card before approving; one click approves the reply and its follow-ups together.
+- Real Gmail sending uses a plain OAuth access token, which expires after about an hour. That is enough for a
+  supervised send test, not for unattended day-2/5/9 follow-ups (that needs a refresh-token flow, not built).
+  Switching Gmail on also requires your own login and secrets, like a live CRM.
 
 ## More
 [Architecture](ARCHITECTURE.md) · [n8n import and test](docs/N8N-IMPORT.md) · [n8n nodes and interview Q&A](docs/EXPLAIN.md) ·
