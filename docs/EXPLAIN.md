@@ -170,13 +170,23 @@ expires. The demo account is public; the API refuses it when a live CRM is set u
 
 The security review of the login found two things that had to be fixed before merging, plus some smaller ones.
 
-- **Password guessing is slowed down.** Five wrong passwords for one name within 15 minutes lock that name for 30
-  seconds. Each further miss doubles the lock, up to 15 minutes. While it is locked the API answers 429 and does not
-  even check the password. A cap of 4 password checks at a time stops parallel guessing from tying up the server.
-  Trade-off: someone who knows a user name can lock that person out for a while. For a small team behind a proxy
-  that is acceptable; a public service would add per-IP limits.
-- **No public secrets with real users.** Configuring your own users while leaving the demo secret in place is
-  refused at start-up. With the public secret anyone could sign their own session.
+- **Password guessing is slowed down.**
+  - Five wrong passwords for one name lock that name for 30 seconds. Each further miss doubles the lock, up to 15
+    minutes. The count only resets after a correct password or 15 quiet minutes.
+  - Guessing as fast as allowed therefore ends at about one guess every 15 minutes.
+  - While a name is locked the API answers 429 and does not even check the password.
+  - Only one check per name runs at a time, so parallel requests cannot sneak in extra guesses when a lock ends.
+  - A cap of 4 checks in total stops parallel guessing from tying up the server.
+
+  Trade-offs:
+  - Someone who knows a user name can lock that person out for a while.
+  - One password tried across many names is not slowed (there is no per-IP limit).
+  - The state lives in one process, so the API should run with one worker.
+
+  For a small team behind a proxy that is acceptable; a public service would add per-IP limits and shared state.
+- **No public secrets with real users.** Configuring your own users while keeping the demo secret, service key or
+  pseudonym salt is refused at start-up. With the public secret anyone could sign their own session; with the
+  public salt a mistyped name could be recovered from the audit trail.
 - **Smaller fixes.**
   - The audit trail stores a pseudonym of a mistyped name, not the name.
   - Anonymous 401s are no longer written to the audit trail, which a stranger could otherwise fill.
@@ -188,6 +198,8 @@ The security review of the login found two things that had to be fixed before me
 
 **How it is tested.** `test_auth.py` covers:
 - the lock and its doubling, on a fake clock;
+- three hours of steady guessing, which reaches the 15-minute lock;
+- one check per name at a time;
 - the 429 even with the right password;
 - no typed name in the audit trail;
 - no audit row for anonymous calls;

@@ -125,7 +125,7 @@ def load_settings(**overrides: Any) -> Settings:
         model=env.get("LEAD_AGENT_MODEL", s.model),
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
-        pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", s.pseudonym_salt),
+        pseudonym_salt=env.get("LEAD_AGENT_PSEUDONYM_SALT", "").strip() or s.pseudonym_salt,
         approval_secret=env.get("LEAD_AGENT_APPROVAL_SECRET", "").strip() or s.approval_secret,
         reviewer_key=env.get("LEAD_AGENT_REVIEWER_KEY", "").strip() or s.reviewer_key,
         users_spec=env.get("LEAD_AGENT_USERS", "").strip(),
@@ -147,6 +147,9 @@ def load_settings(**overrides: Any) -> Settings:
         why = "a live CRM backend is selected" if live else "LEAD_AGENT_USERS is set"
         raise ValueError(f"{why}: set your own LEAD_AGENT_APPROVAL_SECRET and LEAD_AGENT_REVIEWER_KEY "
                          "(the demo values are public, so anyone could forge a session or call as n8n)")
+    if s.users_spec and s.pseudonym_salt == Settings.pseudonym_salt:
+        raise ValueError("LEAD_AGENT_USERS is set: set your own LEAD_AGENT_PSEUDONYM_SALT (with the public demo "
+                         "salt, a name typed at a failed login could be recovered from the audit trail)")
     if live and not s.users_spec:
         raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
     s.users()  # fail at start-up on a malformed LEAD_AGENT_USERS, not at the first login

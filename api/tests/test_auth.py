@@ -111,22 +111,57 @@ def test_password_hashes_and_user_lists() -> None:
         raise AssertionError(bad)
 
 
+def guess(t: object, name: str) -> int:
+    """One wrong-password attempt; returns the wait the throttle asked for (0 = the guess was checked)."""
+    wait = t.begin(name)  # type: ignore[attr-defined]
+    if not wait:
+        t.end(name, ok=False)  # type: ignore[attr-defined]
+    return int(wait)
+
+
 def test_repeated_wrong_passwords_lock_the_name_then_clear_on_success() -> None:
     from lead_agent.auth import MAX_FAILURES, LoginThrottle
 
     now = [1000.0]
     t = LoginThrottle(clock=lambda: now[0])
     for _ in range(MAX_FAILURES - 1):
-        t.failed("Rita")
-    assert t.retry_after("rita") == 0  # four wrong guesses: still allowed
-    t.failed("rita")
-    assert t.retry_after("RITA") == 30  # the fifth locks the name (case does not matter)
+        assert guess(t, "Rita") == 0  # four wrong guesses: still allowed
+    assert guess(t, "rita") == 0 and t.retry_after("RITA") == 30  # the fifth locks the name (any case)
+    assert guess(t, "rita") == 30  # locked: the password is not even checked
     now[0] += 31
-    t.failed("rita")
-    assert t.retry_after("rita") == 60  # each further failure doubles the lock
+    assert guess(t, "rita") == 0 and t.retry_after("rita") == 60  # each further failure doubles the lock
     assert t.retry_after("ada") == 0  # other names are not affected
-    t.succeeded("rita")
-    assert t.retry_after("rita") == 0
+    assert t.begin("rita") == 60
+    now[0] += 61
+    assert t.begin("rita") == 0
+    t.end("rita", ok=True)  # the right password clears everything
+    assert t.retry_after("rita") == 0 and guess(t, "rita") == 0
+
+
+def test_steady_guessing_reaches_the_15_minute_lock_and_stays_slow() -> None:
+    from lead_agent.auth import MAX_LOCK_SECONDS, LoginThrottle
+
+    now = [0.0]
+    t = LoginThrottle(clock=lambda: now[0])
+    checked, longest = 0, 0
+    while now[0] < 3 * 3600:  # three hours of guessing as fast as the throttle allows
+        wait = guess(t, "rita")
+        checked += wait == 0
+        longest = max(longest, t.retry_after("rita"))
+        now[0] += max(wait, 1)
+    assert longest == MAX_LOCK_SECONDS
+    assert checked <= 20  # 5 free guesses, then the doubling locks, then one guess per 15 minutes
+
+
+def test_only_one_password_check_per_name_runs_at_a_time() -> None:
+    from lead_agent.auth import LoginThrottle
+
+    t = LoginThrottle(clock=lambda: 0.0)
+    assert t.begin("rita") == 0
+    assert t.begin("rita") == 1  # a parallel request for the same name waits
+    assert t.begin("ada") == 0  # other names are independent
+    t.end("rita", ok=False)
+    assert t.begin("rita") == 0
 
 
 def test_the_api_answers_429_while_a_name_is_locked_and_never_logs_the_typed_name(anon: Any, rt: Runtime) -> None:

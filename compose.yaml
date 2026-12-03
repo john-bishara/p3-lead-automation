@@ -18,6 +18,7 @@ services:
       LEAD_AGENT_APPROVAL_SECRET: ${LEAD_AGENT_APPROVAL_SECRET:-demo-approval-secret-change-me}
       # People who may sign in to the review UI (scripts/hash_password.py). Empty: the offline demo account.
       LEAD_AGENT_USERS: ${LEAD_AGENT_USERS:-}
+      LEAD_AGENT_PSEUDONYM_SALT: ${LEAD_AGENT_PSEUDONYM_SALT:-demo-salt-change-me}
       LEAD_AGENT_N8N_REPLAY_URL: ${LEAD_AGENT_N8N_REPLAY_URL:-http://n8n:5678/webhook/lead-form}
     volumes:
       - ./fixtures:/app/fixtures:ro

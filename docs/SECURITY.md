@@ -36,13 +36,18 @@
   PBKDF2-SHA256 hashes (200,000 rounds) in `LEAD_AGENT_USERS`. The audit log and approved replies name the signed-in
   user; a header the caller sets (the old `x-reviewer`) is ignored. Roles: reviewer, and admin (also demo load and
   the outage switch). The n8n key cannot read leads (403).
-- Failed logins: after 5 wrong passwords for one user name within 15 minutes that name is locked for 30 seconds,
-  doubling with each further failure up to 15 minutes (HTTP 429 with Retry-After; even the right password waits).
-  At most 4 password checks run at once. The lock is in memory, per API process, and keyed by user name, so it slows
-  guessing but also lets someone lock a known name out for a while. Failed and throttled logins are audited with a
-  pseudonym of the typed name, never the name itself (a typed "name" is sometimes a password).
-- Setting `LEAD_AGENT_USERS` without your own approval secret and service key is refused at start-up: with the
-  public demo values anyone could sign a session or call as n8n.
+- Failed logins: after 5 wrong passwords for one user name that name is locked for 30 seconds, doubling with each
+  further failure up to 15 minutes (HTTP 429 with Retry-After; the password is not checked while locked, even the
+  right one). The count only resets after a correct password or 15 minutes with no failure, so steady guessing ends
+  at about one guess per name per 15 minutes (a test runs 3 hours of guessing on a fake clock). Only one password
+  check per name runs at a time, and at most 4 in total.
+- Throttle limits: the state is in memory, per API process, so run one worker (N workers would allow N times the
+  guesses). It is keyed by user name: it does not slow one password tried across many names (no per-IP limit),
+  someone who knows a name can lock that person out for a while, and a flood of sign-ins can fill the 4 slots and
+  give real users a 429 for that moment. Failed and throttled logins are audited with a keyed pseudonym of the
+  typed name, never the name itself (a typed "name" is sometimes a password).
+- Setting `LEAD_AGENT_USERS` without your own approval secret, service key and pseudonym salt is refused at
+  start-up: with the public demo values anyone could sign a session, call as n8n, or reverse the pseudonyms.
 - Anonymous 401s are not audited (anyone can send them, so they would flood the trail); a known caller refused for
   its role (403) is. The API serves no `/docs`, `/redoc` or `/openapi.json`. Sign-out is audited.
 - Login limits: no SSO and no password reset. Sessions are stateless, so signing out drops the cookie but a copied

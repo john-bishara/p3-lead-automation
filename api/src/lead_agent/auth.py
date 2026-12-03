@@ -75,48 +75,77 @@ DUMMY_HASH = hash_password("no such user", salt="lead-desk-dummy")
 
 
 @dataclass
+class _Name:
+    failures: int = 0  # since the last success, or since a full window passed with no failure
+    last_failure: float = 0.0
+    locked_until: float = 0.0
+    checking: bool = False  # a password check for this name is running
+
+
+@dataclass
 class LoginThrottle:
-    """Slows down password guessing (in memory, per process). A locked name gets 429 without its password being
-    checked, so guessing cannot continue during the lock; the global cap keeps parallel guesses from tying up the
-    server with hashing."""
+    """Slows down password guessing (in memory, per API process: run one worker). A locked name gets 429 without
+    its password being checked. Only one check per name runs at a time, so parallel requests cannot squeeze extra
+    guesses in when a lock ends. The global cap keeps parallel guesses from tying up the server with hashing."""
 
     clock: Any = time.monotonic
-    _failures: dict[str, list[float]] = field(default_factory=dict)
-    _locked_until: dict[str, float] = field(default_factory=dict)
+    _names: dict[str, _Name] = field(default_factory=dict)
     _slots: threading.BoundedSemaphore = field(
         default_factory=lambda: threading.BoundedSemaphore(MAX_CONCURRENT_LOGINS))
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    _calls: int = 0
 
     @staticmethod
     def _key(username: str) -> str:
         return username.strip().lower()
 
+    def _prune(self, now: float) -> None:
+        self._calls += 1
+        if self._calls % 1000 == 0:  # forget names with no failure in the last window and no lock
+            self._names = {k: v for k, v in self._names.items()
+                           if v.checking or v.locked_until > now or v.last_failure > now - FAILURE_WINDOW_SECONDS}
+
+    def begin(self, username: str) -> int:
+        """Reserve this name for one password check. Returns 0 if the check may run (call end() afterwards), else
+        the seconds to wait: the name is locked, or another check for it is still running."""
+        now = self.clock()
+        with self._lock:
+            self._prune(now)
+            state = self._names.setdefault(self._key(username), _Name())
+            if state.locked_until > now:
+                return max(1, int(state.locked_until - now + 0.999))
+            if state.checking:
+                return 1
+            state.checking = True
+            return 0
+
+    def end(self, username: str, ok: bool) -> None:
+        now = self.clock()
+        with self._lock:
+            state = self._names.setdefault(self._key(username), _Name())
+            state.checking = False
+            if ok:
+                state.failures, state.locked_until = 0, 0.0
+                return
+            if now - state.last_failure > FAILURE_WINDOW_SECONDS:  # a quiet window forgives earlier failures
+                state.failures = 0
+            state.failures += 1
+            state.last_failure = now
+            over = state.failures - MAX_FAILURES
+            if over >= 0:
+                state.locked_until = now + min(FIRST_LOCK_SECONDS * 2**over, MAX_LOCK_SECONDS)
+
     def retry_after(self, username: str) -> int:
         """Seconds until this name may try again (0 = now)."""
         with self._lock:
-            return max(0, int(self._locked_until.get(self._key(username), 0) - self.clock() + 0.999))
+            state = self._names.get(self._key(username))
+            return max(0, int(state.locked_until - self.clock() + 0.999)) if state else 0
 
     def acquire(self) -> bool:
         return self._slots.acquire(blocking=False)
 
     def release(self) -> None:
         self._slots.release()
-
-    def failed(self, username: str) -> None:
-        key, now = self._key(username), self.clock()
-        with self._lock:
-            if len(self._failures) > 10_000:  # forget names whose failures are all outside the window
-                self._failures = {k: v for k, v in self._failures.items() if v and v[-1] > now - FAILURE_WINDOW_SECONDS}
-            recent = [t for t in self._failures.get(key, []) if t > now - FAILURE_WINDOW_SECONDS] + [now]
-            self._failures[key] = recent
-            over = len(recent) - MAX_FAILURES
-            if over >= 0:
-                self._locked_until[key] = now + min(FIRST_LOCK_SECONDS * 2**over, MAX_LOCK_SECONDS)
-
-    def succeeded(self, username: str) -> None:
-        with self._lock:
-            self._failures.pop(self._key(username), None)
-            self._locked_until.pop(self._key(username), None)
 
 
 def parse_users(spec: str) -> dict[str, User]:

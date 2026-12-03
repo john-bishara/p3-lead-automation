@@ -197,6 +197,7 @@ def own_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "test-" + "a" * 24)
     monkeypatch.setenv("LEAD_AGENT_REVIEWER_KEY", "test-" + "b" * 24)
     monkeypatch.setenv("LEAD_AGENT_USERS", "ops:admin:" + hash_password("test-password", salt="s"))
+    monkeypatch.setenv("LEAD_AGENT_PSEUDONYM_SALT", "test-" + "c" * 24)
 
 
 def test_live_backends_refuse_the_public_demo_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -283,4 +284,11 @@ def test_own_users_refuse_the_public_demo_secrets_even_offline(monkeypatch: pyte
     own_secrets(monkeypatch)
     monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "")  # falls back to the public demo secret
     with pytest.raises(ValueError, match="LEAD_AGENT_USERS is set"):
+        load_settings()
+
+
+def test_own_users_refuse_the_public_demo_pseudonym_salt(monkeypatch: pytest.MonkeyPatch) -> None:
+    own_secrets(monkeypatch)
+    monkeypatch.setenv("LEAD_AGENT_PSEUDONYM_SALT", "")  # empty counts as unset
+    with pytest.raises(ValueError, match="LEAD_AGENT_PSEUDONYM_SALT"):
         load_settings()

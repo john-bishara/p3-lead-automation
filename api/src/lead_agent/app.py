@@ -184,25 +184,27 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     @app.post("/api/login")
     def login(body: LoginBody) -> JSONResponse:
         who = pseudo(body.username) or "?"  # the audit row never holds a typed name (it may be a mistyped password)
-        wait = throttle.retry_after(body.username)
-        if wait:
-            rt.store.audit("login_throttled", {"username": who, "retry_after_s": wait})
-            return JSONResponse({"detail": "too many failed sign-ins, try again later"}, status_code=429,
-                                headers={"Retry-After": str(wait)})
         if not throttle.acquire():
             rt.store.audit("login_throttled", {"username": who, "reason": "too many sign-ins at once"})
             return JSONResponse({"detail": "too many sign-ins at once, try again"}, status_code=429,
                                 headers={"Retry-After": "1"})
         try:
-            user = users.get(body.username)
-            ok = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
+            wait = throttle.begin(body.username)  # checks the lock and reserves the name in one step
+            if wait:
+                rt.store.audit("login_throttled", {"username": who, "retry_after_s": wait})
+                return JSONResponse({"detail": "too many failed sign-ins, try again later"}, status_code=429,
+                                    headers={"Retry-After": str(wait)})
+            ok = False
+            try:
+                user = users.get(body.username)
+                ok = verify_password(body.password, user.password_hash if user else DUMMY_HASH) and user is not None
+            finally:
+                throttle.end(body.username, ok)
         finally:
             throttle.release()
-        if not (user and ok):
-            throttle.failed(body.username)
+        if not ok or user is None:
             rt.store.audit("login_failed", {"username": who})
             return JSONResponse({"detail": "wrong user name or password"}, status_code=401)
-        throttle.succeeded(body.username)
         token, exp = issue_session(settings.approval_secret, user)
         rt.store.audit("login", {"role": user.role}, actor=user.name)
         return JSONResponse({"token": token, "user": user.name, "role": user.role,
