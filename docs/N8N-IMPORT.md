@@ -82,8 +82,10 @@ mailbox address. It then:
 - binds the nodes to them and sets the sheet id
 - publishes the error workflow, then the main workflow
 
-It prints one PASS / SKIP / FAIL line per step and never prints a secret. It is safe to re-run: an existing
-credential with the same name is kept. Add `--dry-run` to check the inputs without asking for anything. If every
+It prints one PASS / SKIP / FAIL line per step and never prints a secret (error messages are scrubbed). It is
+safe to re-run: an existing credential with the same name is kept (delete it in n8n to replace it, e.g. after a
+typo), and a later run with the Gmail app password turns the mailbox trigger on. `--sheet-id` also takes the
+whole sheet URL. Add `--dry-run` to check the inputs without asking for anything. If every
 line says PASS, go to step 8. The manual steps 4-7 below do the same by hand.
 
 ## 4. Create the credentials (Overview -> Credentials -> Create)
