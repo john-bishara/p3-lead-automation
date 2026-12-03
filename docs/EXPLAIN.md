@@ -222,3 +222,22 @@ tier mistakes and also flagged 10 correct leads. The full table is in docs/EVAL.
 **What to say in an interview.** Self-reported model confidence is not calibrated; check a gate against data
 before you trust it. The signal was chosen on dev and only then measured on held-out.
 
+
+### Duplicate check without rereading every lead
+**What was wrong.** To find out whether a new message comes from someone already known, the API loaded every earlier
+lead and compared it with the new one. Each message got slower as the database grew: about 61 ms per message at
+20,000 leads, and the total work grew with the square of the number of messages.
+
+**What it does now.** Each lead stores three lookup keys: its lower-case email, its phone number and its normalised
+full name. All three are indexed. A new message only loads the earlier leads that share one of those keys, which
+takes about 0.02 ms at 20,000 leads. The match rules themselves did not change: the matcher only ever picks a lead
+that shares one of those keys, so it gives the same answer. Existing databases get the keys filled in once at
+start-up. The GDPR purge blanks the keys together with the lead's fields.
+
+**How it is tested.** `api/tests/test_dedupe_index.py`:
+- compares the indexed lookup with the old compare-everything lookup on matching and non-matching cases;
+- checks through SQLite's query plan that each lookup uses its index;
+- checks that purged leads no longer match;
+- checks that an old database is upgraded.
+
+Both eval reports came out identical, apart from the timestamp.

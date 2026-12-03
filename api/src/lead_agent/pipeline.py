@@ -13,7 +13,7 @@ from typing import Any
 
 from .config import Settings
 from .crm import CrmRecord, CrmWriter
-from .dedupe import find_match
+from .dedupe import find_match, match_keys
 from .drafts import make_draft, save_draft
 from .extract_llm import model_extract
 from .extract_rules import rules_extract
@@ -69,13 +69,19 @@ class Pipeline:
         self.pseudo = Pseudonymizer(settings.pseudonym_salt)
 
     # ----------------------------------------------------------------------------------------- helpers
-    def _known_identities(self) -> list[dict[str, Any]]:
+    def _candidates(self, fields: LeadFields) -> list[dict[str, Any]]:
+        """CRM contacts, then only those earlier leads that share an email, phone or full name with this one (looked
+        up through indexes). find_match only ever returns such a lead, so the result is the same as comparing with
+        every earlier lead, without reading them all."""
         crm = self.store.query("SELECT id, name, company, email, phone FROM contacts WHERE origin = 'crm_seed' "
                                "ORDER BY id")
+        keys = {k: v for k, v in match_keys(fields.model_dump()).items() if v}
+        if not keys:
+            return crm
+        where = " OR ".join(f"{col} = ?" for col in keys)  # column names come from LEAD_MATCH_COLUMNS, not input
         earlier = []
-        for row in self.store.query("SELECT message_id, fields, intent FROM leads ORDER BY created_at, rowid"):
-            if row["intent"] == "spam":
-                continue
+        for row in self.store.query(f"SELECT message_id, fields FROM leads WHERE intent IS NOT 'spam' AND ({where}) "  # noqa: S608
+                                    "ORDER BY created_at, rowid", tuple(keys.values())):
             f = json.loads(row["fields"] or "{}")
             earlier.append({"id": row["message_id"], "name": f.get("name"), "company": f.get("company"),
                             "email": f.get("email"), "phone": f.get("phone")})
@@ -265,7 +271,7 @@ class Pipeline:
                          run_id)
 
         is_spam = ex.intent == "spam"
-        match = find_match(ex.fields, self._known_identities()) if not is_spam else None
+        match = find_match(ex.fields, self._candidates(ex.fields)) if not is_spam else None
         t = lap("dedupe", t)
         tier, tier_reasons = (None, []) if is_spam or ex.intent != "sales_inquiry" else qualify(ex.fields, self.rules)
         reasons = self._review_reasons(ex, msg, rule_injection, bool(match and match.ambiguous))
@@ -289,7 +295,7 @@ class Pipeline:
             "fields": ex.fields.model_dump(), "intent": ex.intent, "language": ex.language, "tier": tier,
             "reasons": tier_reasons, "confidence": ex.confidence, "issues": issues,
             "crm_status": {"junk": "not_written (spam)", "review": "waiting_for_review"}.get(status, "pending"),
-            "created_at": now_iso()})
+            "created_at": now_iso(), **match_keys(ex.fields.model_dump())})
         result = RunResult(message_id=message_id, status=status, run_id=run_id, lead_id=lead_id, tier=tier,
                            review_reasons=reasons, extraction=ex, match_target=match.target if match else None,
                            rules_tier=rules_tier)
