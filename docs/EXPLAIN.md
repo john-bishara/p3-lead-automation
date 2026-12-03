@@ -14,9 +14,11 @@ One line per node, then ten interview questions with short answers. Files: `inte
 | Route by result | Switch | Three outputs: hot, warm or cold, review. Junk and duplicates match no output, so the execution ends there. |
 | Has an email? | If | HubSpot needs an email to find or create a contact; a lead without one skips HubSpot and still gets a sheet row. |
 | HubSpot: create or update contact | HubSpot | Creates the contact, or updates it if the email already exists (upsert by email). |
+| HubSpot: find note for this lead | HTTP Request | Searches HubSpot's notes for one that already holds this lead's id, so a retry or a replay does not add a second note. |
+| Note already written? | If | Yes: skip to the sheet row. No: create the note. |
 | HubSpot: add note to contact | HTTP Request | Adds a note with tier, reasons, need, budget and timeline through HubSpot's notes API (the HubSpot node has no note action). |
 | Build sheet row | Code | Puts the lead into the 14 sheet columns in a fixed order. |
-| Google Sheets: append lead row | Google Sheets | Appends that row to the "Leads" tab. |
+| Google Sheets: add or update lead row | Google Sheets | Adds that row to the "Leads" tab, or updates the row that already has this `lead_id` (a retry or a replay never adds a second row). |
 | Hot lead with a draft? | If | Only hot leads whose reply draft is still pending approval go on to approval (a replay of an approved lead does not ask again). |
 | Request approval token (API) | HTTP Request | Asks the API for a signed, single-use approval token valid for 24 hours. |
 | Slack: hot lead + approval link | Slack | Posts the lead, the draft reply and the approval link (the Wait node's resume URL plus the token). |
@@ -106,3 +108,24 @@ second Replay changes nothing; a replay that crashes again leaves one open dead 
 Three docs still said the n8n import had not been done, while the README reported it as done on 2026-12-03. They are
 fixed. A test (`test_docs_do_not_contradict_the_n8n_import_result`) now fails CI if a tracked Markdown file says the
 import is not done.
+
+### One writer for HubSpot, and retries that cannot double a note or a row
+**What was wrong.** Two things could put the same lead into HubSpot or the sheet twice, or not at all:
+- A lead that went to review and that a person then accepted was written by the API's own CRM writer. In the n8n
+  setup that writer is a mock, so the lead never reached the real HubSpot.
+- The note and the sheet row were plain "create" and "append" calls with automatic retries. If a call timed out after
+  it had in fact worked, the retry wrote a second note or row. A dead-letter replay did the same.
+
+**What it does now.**
+- Accepting a review item for a lead that came in through n8n sends the lead back to the n8n webhook as a replay. n8n
+  scores it again, gets the person's corrections and the tier, and writes it the normal way. If n8n is down, the
+  hand-off lands in the dead-letter list with an alert and can be replayed.
+- The sheet node "adds or updates" the row whose `lead_id` matches, so it never adds a second row for a lead.
+- Before it creates a note, n8n searches HubSpot for a note that holds the lead id and skips the create if it finds
+  one. One small gap is left and documented: HubSpot's search lags a few seconds, so a retry within those seconds
+  could still add a second note.
+
+**How it is tested.** Unit tests: the review hand-off, its dead letter when n8n is down, and the old path for leads
+that came in through the API (`test_n8n_api.py`); the workflow wiring (`test_n8n_workflows.py`). Live: the re-test
+in `docs/N8N-IMPORT.md` (R1-R3), against the real HubSpot, sheet and Slack.
+

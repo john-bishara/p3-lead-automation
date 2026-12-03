@@ -304,7 +304,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Lead agent: ' + $('Score lead (API)').item.json.route + ' (tier ' + ($('Score lead (API)').item.json.tier || '-') + '). Reasons: ' + ($('Score lead (API)').item.json.tier_reasons || []).join('; ') + '. Need: ' + ($('Score lead (API)').item.json.fields.need || '-') + ', budget EUR ' + ($('Score lead (API)').item.json.fields.budget_eur ?? '-') + ', timeline ' + $('Score lead (API)').item.json.fields.timeline + '. Lead id ' + $('Score lead (API)').item.json.lead_id }, associations: [ { to: { id: $json.vid }, types: [ { associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 } ] } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ properties: { hs_timestamp: $now.toISO(), hs_note_body: 'Lead agent: ' + $('Score lead (API)').item.json.route + ' (tier ' + ($('Score lead (API)').item.json.tier || '-') + '). Reasons: ' + ($('Score lead (API)').item.json.tier_reasons || []).join('; ') + '. Need: ' + ($('Score lead (API)').item.json.fields.need || '-') + ', budget EUR ' + ($('Score lead (API)').item.json.fields.budget_eur ?? '-') + ', timeline ' + $('Score lead (API)').item.json.fields.timeline + '. Lead id ' + $('Score lead (API)').item.json.lead_id }, associations: [ { to: { id: $('HubSpot: create or update contact').item.json.vid }, types: [ { associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 } ] } ] }) }}",
         "options": {
           "timeout": 30000
         },
@@ -316,8 +316,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1620,
-        -100
+        1740,
+        -200
       ],
       "credentials": {
         "hubspotAppToken": {
@@ -348,7 +348,7 @@
       "parameters": {
         "authentication": "serviceAccount",
         "resource": "sheet",
-        "operation": "append",
+        "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
           "mode": "id",
@@ -362,7 +362,9 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
+          "matchingColumns": [
+            "lead_id"
+          ],
           "schema": []
         },
         "options": {
@@ -370,7 +372,7 @@
         }
       },
       "id": "ffeb09ac-f10e-5b15-86a5-d5959b73394c",
-      "name": "Google Sheets: append lead row",
+      "name": "Google Sheets: add or update lead row",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
@@ -691,6 +693,72 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes/search",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [ { filters: [ { propertyName: 'hs_note_body', operator: 'CONTAINS_TOKEN', value: String($('Score lead (API)').item.json.lead_id).split('-').pop() } ] } ], properties: ['hs_note_body'], limit: 1 }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken"
+      },
+      "id": "771a11b8-84c1-58f1-911a-785072b4fe1d",
+      "name": "HubSpot: find note for this lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1620,
+        -260
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "hubspotAppToken",
+          "name": "HubSpot private app"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.total }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "0f8b8b56-7444-5e0d-b8f5-c585f8c27383",
+      "name": "Note already written?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1620,
+        -100
+      ]
     }
   ],
   "connections": {
@@ -796,7 +864,7 @@
       "main": [
         [
           {
-            "node": "HubSpot: add note to contact",
+            "node": "HubSpot: find note for this lead",
             "type": "main",
             "index": 0
           }
@@ -818,18 +886,7 @@
       "main": [
         [
           {
-            "node": "Google Sheets: append lead row",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Google Sheets: append lead row": {
-      "main": [
-        [
-          {
-            "node": "Hot lead with a draft?",
+            "node": "Google Sheets: add or update lead row",
             "type": "main",
             "index": 0
           }
@@ -903,6 +960,46 @@
         [
           {
             "node": "Slack: reply approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets: add or update lead row": {
+      "main": [
+        [
+          {
+            "node": "Hot lead with a draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: find note for this lead": {
+      "main": [
+        [
+          {
+            "node": "Note already written?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note already written?": {
+      "main": [
+        [
+          {
+            "node": "Build sheet row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HubSpot: add note to contact",
             "type": "main",
             "index": 0
           }

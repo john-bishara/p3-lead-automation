@@ -3,6 +3,7 @@ and the dead-letter endpoint the error workflow writes to."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
@@ -223,3 +224,52 @@ def test_a_pipeline_replay_that_fails_again_stays_one_open_dead_letter(client: A
     assert r["ok"] is False and "failed again" in r["error"]
     rows = client.get("/api/dead-letters").json()
     assert len(rows) == 1 and rows[0]["status"] == "open" and rows[0]["attempts"] == 2
+
+
+NO_CONTACT = {"name": "Eva Ohnekontakt", "message": "Wir brauchen dringend eine Waermepumpe fuer unser Haus, Budget "
+              "etwa 25.000 Euro, am liebsten noch diesen Monat.", "received_at": "2026-11-21T09:00:00+01:00"}
+
+
+def test_a_lead_accepted_in_review_goes_back_through_n8n_not_the_api_writer(client: Any, rt: Runtime) -> None:
+    """Round-2 critique: leads accepted from review were written by the API's own (mock) writer, so in the n8n setup
+    they never reached HubSpot. Now n8n stays the only writer: the API re-sends the lead to the n8n webhook."""
+    sent: list[dict[str, Any]] = []
+    rt.n8n_replay.url = "http://n8n:5678/webhook/lead-form"
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(
+        lambda req: (sent.append(json.loads(req.content)), httpx.Response(200))[1]))
+    first = score(client, rt, {"channel": "form", "form": NO_CONTACT}).json()
+    assert first["route"] == "review"
+    item = client.get("/api/review").json()[0]
+    out = client.post(f"/api/review/{item['id']}/resolve",
+                      json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
+    assert out["crm"] == {"written_by": "n8n", "handed_off": True}
+    assert rt.hubspot is not None and rt.hubspot.contacts == {}  # the API did not write it
+    assert sent == [{"channel": "form", "form": NO_CONTACT, "replay": True}]
+    # what n8n then sends to /api/score: the same lead, now routed by its tier with the corrected email
+    again = score(client, rt, {**sent[0], "request_id": "exec-99:0"}).json()
+    assert again["lead_id"] == first["lead_id"] and again["route"] in ("hot", "warm_or_cold")
+    assert again["fields"]["email"] == "eva.ohnekontakt@example.com"
+
+
+def test_a_failed_review_hand_off_to_n8n_becomes_a_replayable_dead_letter(client: Any, rt: Runtime) -> None:
+    rt.n8n_replay.url = "http://n8n:5678/webhook/lead-form"
+
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("n8n is down")
+
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(down))
+    score(client, rt, {"channel": "form", "form": NO_CONTACT})
+    item = client.get("/api/review").json()[0]
+    out = client.post(f"/api/review/{item['id']}/resolve",
+                      json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
+    assert out["crm"]["handed_off"] is False
+    dl = client.get("/api/dead-letters").json()[0]
+    assert dl["target"] == "n8n: review hand-off" and dl["payload"]["replay"] is True and dl["status"] == "open"
+
+
+def test_a_lead_from_the_api_path_is_still_written_by_the_api_after_review(client: Any, rt: Runtime) -> None:
+    client.post("/api/webhooks/form", json=NO_CONTACT)
+    item = client.get("/api/review").json()[0]
+    out = client.post(f"/api/review/{item['id']}/resolve",
+                      json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
+    assert "written_by" not in out["crm"] and rt.hubspot is not None and rt.hubspot.contacts

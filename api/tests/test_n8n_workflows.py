@@ -86,7 +86,7 @@ def test_score_calls_carry_the_execution_id_so_a_retry_is_not_a_duplicate() -> N
 
 
 def test_sheet_cells_are_written_raw_so_lead_text_never_runs_as_a_formula() -> None:
-    assert nodes(MAIN)["Google Sheets: append lead row"]["parameters"]["options"]["cellFormat"] == "RAW"
+    assert nodes(MAIN)["Google Sheets: add or update lead row"]["parameters"]["options"]["cellFormat"] == "RAW"
 
 
 def test_lead_text_in_slack_is_escaped_so_it_cannot_forge_links_or_mentions() -> None:
@@ -232,3 +232,23 @@ def test_every_expression_in_both_workflows_compiles_as_javascript(tmp_path: Pat
     out = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
                          timeout=60, check=True)
     assert json.loads(out.stdout) == []
+
+
+def test_a_retry_or_replay_updates_the_sheet_row_instead_of_adding_one() -> None:
+    """Round-2 critique: 'append' with node retries (and a dead-letter replay) could add the same lead twice."""
+    p = nodes(MAIN)["Google Sheets: add or update lead row"]["parameters"]
+    assert p["operation"] == "appendOrUpdate" and p["columns"]["matchingColumns"] == ["lead_id"]
+
+
+def test_the_note_is_created_only_when_no_note_for_this_lead_exists() -> None:
+    e = edges(MAIN)
+    assert ("HubSpot: create or update contact", 0, "HubSpot: find note for this lead") in e
+    assert ("HubSpot: find note for this lead", 0, "Note already written?") in e
+    assert ("Note already written?", 0, "Build sheet row") in e  # true: skip the create
+    assert ("Note already written?", 1, "HubSpot: add note to contact") in e
+    assert [s for s, _, d in e if d == "HubSpot: add note to contact"] == ["Note already written?"]
+    find = nodes(MAIN)["HubSpot: find note for this lead"]["parameters"]
+    assert find["url"].endswith("/crm/v3/objects/notes/search") and "CONTAINS_TOKEN" in find["jsonBody"]
+    # the note body carries the same lead id the search looks for
+    assert "'. Lead id ' + $('Score lead (API)').item.json.lead_id" in \
+        nodes(MAIN)["HubSpot: add note to contact"]["parameters"]["jsonBody"]
