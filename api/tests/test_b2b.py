@@ -107,8 +107,54 @@ def test_the_b2b_client_is_selected_by_name_and_bad_names_are_refused(settings: 
 
 def test_client_files_are_checked(tmp_path: Path) -> None:
     bad = tmp_path / "bad.yaml"
-    bad.write_text("name: x\nfit: {weights: {business_email: 50, country: 30, size: 30}}\n"
+    bad.write_text("name: bad\nfit: {weights: {business_email: 50, country: 30, size: 30}}\n"
                    "routing: {fallback_owners: [a]}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="add up to 100"):
         load_client(bad, tmp_path)
     assert SOLAR.speed_to_lead_minutes == 15
+
+    for body, msg in (("name: other\n", "'name' must be"),
+                      ("name: bad\nfit: {weights: {business_email: 40, country: 30, size: 30, typo: 0}}\n", "unknown"),
+                      ("name: bad\nfit: {weights: {business_email: 110, country: -40, size: 30}}\n"
+                       "routing: {fallback_owners: [a]}\n", "negative"),
+                      ("name: bad\nfit: {bands: {high: 30, medium: 60}}\nrouting: {fallback_owners: [a]}\n", "bands"),
+                      ("name: bad\nrouting: {fallback_owners: [a], territories: [{name: t}]}\n", "malformed")):
+        bad.write_text(body, encoding="utf-8")
+        with pytest.raises(ValueError, match=msg):
+            load_client(bad, tmp_path)
+
+
+def test_a_non_public_email_domain_gets_no_business_points_and_a_spaced_postcode_counts() -> None:
+    fit = fit_score(LeadFields(email="a@localhost"), " 60311", B2B, ENRICH)
+    assert "business email" not in " ".join(fit.reasons) and fit.country == "DE"
+
+
+def test_upgrading_an_old_database_does_not_escalate_its_old_leads(tmp_path: Path) -> None:
+    db = tmp_path / "old.db"
+    with Store(db).tx() as con:  # make the database look like one from before the B2B columns
+        con.execute("ALTER TABLE leads DROP COLUMN escalated_at")
+        con.execute("INSERT INTO leads (id, message_id, run_id, fields, tier, crm_status, created_at) VALUES "
+                    "('old', 'm-old', 'r', '{}', 'hot', 'written', '2020-01-01T00:00:00+00:00')")
+        con.execute("INSERT INTO drafts (id, lead_id, body, content_hash, status, created_at) VALUES "
+                    "('d-old', 'old', 'b', 'h', 'pending_approval', '2020-01-01T00:00:00+00:00')")
+    store = Store(db)
+    assert escalate_slow_hot_leads(store, _Alerts(), 15) == []
+
+
+class _Alerts:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail, self.sent = fail, 0
+
+    def raise_alert(self, *_a: Any) -> None:
+        if self.fail:
+            raise RuntimeError("webhook down")
+        self.sent += 1
+
+
+def test_a_failed_escalation_alert_is_retried_on_the_next_check(rt: Runtime) -> None:
+    from lead_agent.channels import parse_form
+
+    out = ingest(rt, parse_form(HOT_FORM))
+    late = datetime.now(UTC) + timedelta(minutes=16)
+    assert escalate_slow_hot_leads(rt.store, _Alerts(fail=True), 15, now=late) == []
+    assert escalate_slow_hot_leads(rt.store, _Alerts(), 15, now=late) == [out["lead_id"]]

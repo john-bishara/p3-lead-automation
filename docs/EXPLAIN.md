@@ -330,17 +330,21 @@ lead loses value with every minute nobody answers.
   - company size in the target band.
 
   Company size comes from an enrichment lookup by email domain. Here it is mocked: a local file with invented
-  sizes for the fictional companies, and no network. Before any real lookup, the domain must be a public host name
-  (no IP address, localhost or internal name), so a crafted email address cannot make the server call an
-  internal host. The score is shown on the lead and sent to HubSpot. It never changes the tier or the route, so the
+  sizes for the fictional companies, and no network. The domain is first checked as a name: no IP address,
+  localhost or internal name. That is only a first filter: a name like `127.0.0.1.nip.io` passes it and still
+  points at this machine. A real lookup must also resolve the name and refuse private or loopback addresses on
+  every connection. Nothing is fetched today. A domain that fails the name check gets no business-email points. The score is shown on the lead and sent to HubSpot. It never changes the tier or the route, so the
   measured tier accuracy is unchanged.
 - **Owner.** Each sales inquiry is matched to a territory (country and postcode prefix) and gets the next owner in
   that territory's rotation. The rotation counter lives in the database and moves in one statement, so two workers
   never give out the same turn. Leads from an unknown place go to a fallback queue.
-- **Speed to lead.** The worker checks every minute for hot leads whose reply has waited for approval for more
-  than 15 minutes, and raises one alert per lead, naming the owner.
+- **Speed to lead.** The worker checks every minute for hot leads whose reply has waited for approval for longer
+  than the client's limit (15 minutes in both demo configs), and raises one alert per lead, naming the owner.
+  Hot leads that sit in the human review queue are not escalated by this check: the review queue is their alert.
+  Old leads from before this feature count as already handled, so an upgrade does not flood the alerts. If the
+  alert itself fails, the lead is released and tried again on the next check.
 - **Business settings in config.** Free-mail domains, sales countries, size band, weights, territories, owners and
-  the 15-minute limit live in `config/clients/<client>.yaml`. There are two clients:
+  the speed-to-lead limit live in `config/clients/<client>.yaml`. There are two clients:
   - `solar-residential` (default): households, so fit is mostly "low" and only shown;
   - `b2b-commercial`: a demo B2B client selling to companies of 10 to 500 people in Germany, Austria and
     Switzerland.

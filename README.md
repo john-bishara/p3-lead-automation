@@ -82,7 +82,8 @@ cd ui; npm test; cd ..
 ```
 
 ## What this adds over HubSpot scoring and the free n8n template #19767
-Two common alternatives, and what this project adds to each:
+Two common alternatives, and what this project adds to each. Their descriptions come from the template's page and
+HubSpot's knowledge base, as read on 3 Dec 2026; check them again before quoting.
 - **HubSpot's own lead scoring** (Marketing or Sales Hub Professional and up) scores fit and engagement from contact
   properties and events. Its documentation does not mention reading the free text of an inbound message.
   - This project reads the message itself (form, email, WhatsApp; German and English) and turns it into validated
@@ -102,11 +103,12 @@ Two common alternatives, and what this project adds to each:
   - idempotent CRM writes, retries with backoff, dead letters with replay, a background worker with crash
     take-over, and alerts;
   - a fit score kept apart from the tier, owner assignment by territory with round-robin, and a speed-to-lead alert
-    when a hot lead waits more than 15 minutes;
+    when a hot lead waits longer than the client's limit (15 minutes in both demo configs);
   - a labelled eval with a held-out split and a rules baseline (results above).
 
 What it does not have that they do:
-- HubSpot's scoring learns from your own conversions (AI scores need 50+ contacts with 25 converted). This
+- HubSpot's scoring learns from your own conversions (its AI scores need a minimum of contacts and conversions;
+  50 contacts with 25 converted when checked). This
   project's rules are written by hand.
 - The template reads the company website. Here the company size comes from a mocked enrichment file, with no live
   lookup.

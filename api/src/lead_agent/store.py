@@ -105,6 +105,8 @@ class Store:
                           ("territory", "TEXT"), ("owner", "TEXT"), ("escalated_at", "TEXT")):
             if col not in have:  # B2B columns, added to databases made before them (empty for old leads)
                 self._conn.execute(f"ALTER TABLE leads ADD COLUMN {col} {kind}")
+                if col == "escalated_at":  # old leads count as already handled: no alert flood on upgrade
+                    self._conn.execute("UPDATE leads SET escalated_at = ? WHERE escalated_at IS NULL", (now_iso(),))
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

@@ -5,8 +5,10 @@ the buyer matches the client's target customers: business email domain, country,
 apart on purpose: fit never changes the tier or the routing, so the measured tier accuracy stays comparable.
 
 Company size comes from an enrichment lookup. Here it is MOCKED: a local fixture keyed by email domain, no network.
-A real enrichment API would be called with the domain only after `is_public_domain` (no IPs, localhost or internal
-names, so a crafted email address cannot make the server call an internal host).
+`is_public_domain` is only a first filter on the NAME (no IP literals, localhost or internal names). It does not
+check what the name resolves to: `127.0.0.1.nip.io` passes it and points at loopback. A real enrichment client must
+also resolve the name and refuse private, loopback and link-local addresses on every connection (and not follow
+redirects). Nothing is fetched today, because enrichment is mocked.
 
 Business settings (free-mail domains, target countries, size band, territories and owners, the speed-to-lead
 limit) live in config/clients/<client>.yaml, selected with LEAD_AGENT_CLIENT."""
@@ -54,10 +56,24 @@ class ClientConfig:
 
 def load_client(path: Path, root: Path) -> ClientConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if raw.get("name") != path.stem:
+        raise ValueError(f"{path.name}: 'name' must be {path.stem!r}")
+    unknown = set(raw.get("fit", {}).get("weights", {})) - {"business_email", "country", "size"}
+    if unknown:
+        raise ValueError(f"{path.name}: unknown fit weights {sorted(unknown)}")
+    try:
+        cfg = _client_from(raw, root)
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"{path.name}: missing or malformed setting {exc}") from exc  # e.g. no owners
+    _check(cfg, path)
+    return cfg
+
+
+def _client_from(raw: dict[str, Any], root: Path) -> ClientConfig:
     fit = raw.get("fit", {})
     routing = raw.get("routing", {})
     enrichment = fit.get("enrichment_file")
-    cfg = ClientConfig(
+    return ClientConfig(
         name=str(raw["name"]), label=str(raw.get("label", raw["name"])),
         free_mail_domains=frozenset(d.lower() for d in fit.get("free_mail_domains", [])),
         target_countries=tuple(fit.get("target_countries", [])),
@@ -72,11 +88,19 @@ def load_client(path: Path, root: Path) -> ClientConfig:
         enrichment_file=root / enrichment if enrichment else None,
         weights={**{"business_email": 40, "country": 30, "size": 30}, **fit.get("weights", {})},
     )
+
+
+def _check(cfg: ClientConfig, path: Path) -> None:
     if not cfg.fallback_owners or any(not t.owners for t in cfg.territories):
         raise ValueError(f"{path.name}: every territory and the fallback need at least one owner")
     if sum(cfg.weights.values()) != 100:
         raise ValueError(f"{path.name}: fit weights must add up to 100")
-    return cfg
+    if any(v < 0 for v in cfg.weights.values()):
+        raise ValueError(f"{path.name}: fit weights cannot be negative")
+    if not 0 < cfg.fit_medium < cfg.fit_high <= 100:
+        raise ValueError(f"{path.name}: fit bands need 0 < medium < high <= 100")
+    if cfg.speed_to_lead_minutes < 1:
+        raise ValueError(f"{path.name}: speed_to_lead_minutes must be at least 1")
 
 
 # ------------------------------------------------------------------------------------------- enrichment
@@ -126,7 +150,7 @@ def country_of(fields: LeadFields, postcode: str | None) -> str | None:
     domain = email_domain(fields.email)
     if domain and domain.rsplit(".", 1)[-1] in _TLD_COUNTRY:
         return _TLD_COUNTRY[domain.rsplit(".", 1)[-1]]
-    if postcode and re.fullmatch(r"\d{5}", postcode):
+    if postcode and re.fullmatch(r"\d{5}", postcode.strip()):
         return "DE"  # the web form is the client's German site; a 5-digit postcode is a German PLZ
     return None
 
@@ -147,6 +171,8 @@ def fit_score(fields: LeadFields, postcode: str | None, cfg: ClientConfig, enric
         reasons.append("no email address")
     elif domain in cfg.free_mail_domains:
         reasons.append(f"private email address ({domain})")
+    elif not is_public_domain(domain):
+        reasons.append(f"email domain is not a public name ({domain})")
     else:
         score += w["business_email"]
         reasons.append(f"business email domain ({domain})")
@@ -216,10 +242,17 @@ def escalate_slow_hot_leads(store: Store, alerts: Any, minutes: int, now: dateti
         with store.tx() as c:  # claim it first, so two workers never alert twice
             claimed = c.execute("UPDATE leads SET escalated_at = ? WHERE id = ? AND escalated_at IS NULL",
                                 (now_iso(), lead["id"])).rowcount
-        if claimed:
+        if not claimed:
+            continue
+        try:
             alerts.raise_alert("warning", "speed_to_lead",
                                f"hot lead {lead['id']} has waited over {minutes} min for a reply "
                                f"(owner: {lead['owner'] or 'unassigned'})")
-            store.audit("speed_to_lead_escalated", {"lead_id": lead["id"], "owner": lead["owner"]})
-            done.append(lead["id"])
+        except Exception as exc:  # nobody was told: release the claim so the next tick tries again
+            with store.tx() as c:
+                c.execute("UPDATE leads SET escalated_at = NULL WHERE id = ?", (lead["id"],))
+            store.audit("speed_to_lead_alert_failed", {"lead_id": lead["id"], "error": type(exc).__name__})
+            continue
+        store.audit("speed_to_lead_escalated", {"lead_id": lead["id"], "owner": lead["owner"]})
+        done.append(lead["id"])
     return done
