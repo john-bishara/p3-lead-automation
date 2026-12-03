@@ -39,6 +39,7 @@ class StoreLedger:
     def settle(self, receipt: object, actual: float) -> None:
         """Replace the reservation with the measured cost, in the month it was booked in (also after a month
         change during the call)."""
-        month, reserved = receipt  # type: ignore[misc]
+        assert isinstance(receipt, tuple)
+        month, reserved = str(receipt[0]), float(receipt[1])
         with self.store.tx() as c:
             c.execute("UPDATE model_spend SET usd = MAX(0, usd + ?) WHERE month = ?", (actual - reserved, month))
