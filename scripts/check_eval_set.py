@@ -5,10 +5,13 @@ scoring code. Run before freezing a split, and in the tests:
 
 Checks: every item has a label and parses through its channel adapter; the tier is recomputed from the gold fields
 with the guideline's rule; the review reason is recomputed with the guideline's order; a duplicate comes after its
-original; ids, Message-IDs and WhatsApp ids are unique. Prints the problems; exit code 1 if there are any."""
+original; message ids, email Message-IDs and WhatsApp ids are unique.
+Two review reasons (contradictory budgets, ambiguous contact match) are facts of the text: they are taken from the
+label, not recomputed. Prints the problems; exit code 1 if there are any."""
 
 from __future__ import annotations
 
+import re
 import sys
 from typing import Any
 
@@ -53,6 +56,10 @@ def problems(split: str) -> list[str]:
     ext_ids = [m.get("whatsapp", {}).get("message_id") for m in items if m["channel"] == "whatsapp"]
     if len(set(ext_ids)) != len(ext_ids):
         out.append("duplicate WhatsApp message ids")
+    mids = [re.search(r"^Message-ID:\s*(\S+)", m["email"]["raw"], re.MULTILINE | re.IGNORECASE) for m in items if m["channel"] == "email"]
+    found = [x.group(1) for x in mids if x]
+    if len(found) != len(mids) or len(set(found)) != len(found):
+        out.append("email Message-IDs missing or not unique")
     for m in items:
         v = labels.get(m["id"])
         if v is None:

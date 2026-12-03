@@ -156,7 +156,7 @@ For each policy, auto-processed leads are sent to a person when the model's self
 (optionally also when the rules baseline gives another tier). The sweep is computed offline from the recorded
 answers (`review_sweep` in the reports).
 
-| Held-out policy | auto-processed leads (CRM, not junk) | missed reviews | tier errors reaching the CRM | leads with a field error reaching the CRM |
+| Held-out policy | auto-processed (CRM, not junk), share of all messages | missed reviews | tier errors reaching the CRM | leads with a field error reaching the CRM |
 |---|---|---|---|---|
 | current: no gate, flag only | 0.57 | 3 | 2 | 4 |
 | confidence < 0.8 | 0.55 | 2 | 2 | 4 |
@@ -169,7 +169,7 @@ none on the leads it processed alone (every row: 0 missed reviews, 0 tier errors
 adds reviews. Routing is therefore unchanged. Caveat: dev is where the prompt was tuned, so its zero errors are
 in-sample; "no gate" is the cautious default (today's routing kept), not a validated choice. The held-out curve is reported, not used: picking a threshold from the
 test set would make its numbers optimistic. What it shows: the self-reported confidence is not useless (below 0.9
-it removes 2 of 3 missed reviews), but it buys that by sending 20 percentage points more leads to a person (0.57 to 0.37 auto-processed), and it does not stop a
+it removes 2 of 3 missed reviews), but it buys that by sending 20 percentage points more of all messages to a person (0.57 to 0.37 auto-processed), and it does not stop a
 single wrong tier. Choosing a gate needs agent answers on more data (see the generated set below).
 
 ## Generated evaluation set (round 2, 340 messages)
@@ -187,7 +187,8 @@ part of them (critique: same-source data, no intervals). The new set has a diffe
   guideline's tier rule is the system's own rule from `config/scoring.yaml`; and a few phrasings come from the first
   dataset (one from held-out). So the set tests the same rules on new text, not a second opinion on the rules.
 - Before anything ran on it, it was frozen in its own commit and checked: every message parses through its channel
-  adapter, tiers and review reasons were recomputed by a separate checker from the guideline (0 mismatches; now committed
+  adapter, tiers and review reasons (except two that are facts of the text) were recomputed by a separate checker from
+  the guideline (0 mismatches; now committed
   as `scripts/check_eval_set.py` and run in the tests on all three splits), duplicates come after their
   originals, and the repository hygiene test passes.
 - Mix: 340 messages; 154 German, 151 English, 35 in five other languages; 132 email, 128 form, 80 WhatsApp;

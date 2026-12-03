@@ -114,3 +114,14 @@ def test_every_split_matches_the_labelling_guideline() -> None:
     spec.loader.exec_module(mod)
     for split in ("dev", "heldout", "gen"):
         assert mod.problems(split) == [], split
+
+
+def test_the_gate_baseline_reads_the_base_ref_and_refuses_a_bad_one() -> None:
+    import pytest
+
+    gate = _gate()
+    head = gate.baseline("dev", "HEAD")
+    assert head[1] == "HEAD" and head[0] is not None and "agent" in head[0]["systems"]
+    with pytest.raises(SystemExit):
+        gate.baseline("dev", "no-such-ref-xyz")
+    assert gate.baseline("no-such-split", "HEAD") == (None, "working tree")  # ref exists, file does not

@@ -73,12 +73,22 @@ def compare(split: str, old: dict[str, Any], new: dict[str, Any]) -> tuple[list[
     return drops, gains
 
 
+def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=PROJECT_ROOT, capture_output=True,
+                          text=True, encoding="utf-8", check=False)
+
+
 def baseline(split: str, base: str | None) -> tuple[dict[str, Any] | None, str]:
+    """The baseline report. With a base ref, it must resolve (else SystemExit); only a split that the ref does not
+    have yet falls back to the working tree."""
     rel = f"docs/eval/{split}.json"
     if base:
-        got = subprocess.run(["git", "show", f"{base}:{rel}"], cwd=PROJECT_ROOT, capture_output=True,
-                             text=True, encoding="utf-8", check=False)
-        if got.returncode == 0:
+        if _git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+            raise SystemExit(f"eval gate: base ref {base!r} does not resolve (fetch it first)")
+        if _git("cat-file", "-e", f"{base}:{rel}").returncode == 0:
+            got = _git("show", f"{base}:{rel}")
+            if got.returncode != 0:
+                raise SystemExit(f"eval gate: cannot read {rel} at {base}: {got.stderr.strip()}")
             return json.loads(got.stdout), base
     path = REPORTS / f"{split}.json"
     return (json.loads(path.read_text(encoding="utf-8")) if path.exists() else None), "working tree"
