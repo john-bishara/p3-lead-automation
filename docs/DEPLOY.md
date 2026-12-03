@@ -8,7 +8,7 @@ The steps below need accounts, keys or a host. Only the project owner can do the
 ## TODO list
 | # | Step | Needed for | Status |
 |---|---|---|---|
-| 1 | Create the HubSpot, Google Cloud, Google Sheets, Slack and test-mailbox accounts listed in [N8N-IMPORT.md](N8N-IMPORT.md) step 1 | n8n test, live CRM | TODO |
+| 1 | Create the HubSpot, Google Cloud, Google Sheets and Slack accounts listed in [N8N-IMPORT.md](N8N-IMPORT.md) step 1 (the test mailbox is optional and comes later, section 9) | n8n test, live CRM | TODO |
 | 2 | Put your own `LEAD_AGENT_APPROVAL_SECRET` and `LEAD_AGENT_REVIEWER_KEY` in `.env` (see `.env.example`) | any use beyond the demo | TODO |
 | 3 | Import and test the two n8n workflows, record the results and screenshots in N8N-IMPORT.md | the "n8n" claim in the README | TODO |
 | 4 | Live API evaluation run (`scripts/live_eval_api.py`, about $0.03-0.05, cap $0.50) with `ANTHROPIC_API_KEY` in your environment or in the git-ignored `.env` (the script reads only that variable from it) | measured cost in EVAL.md | DONE 2026-12-03 ($0.0215, 74 calls) |

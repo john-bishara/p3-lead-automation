@@ -17,6 +17,10 @@ locally for free. Using n8n Cloud instead needs the API on a public HTTPS addres
 
 Time needed: about 60-90 minutes the first time, most of it creating the accounts in step 1.
 
+**Order: the web form first, the mailbox later.** Tests 1-5 use only the web form: form -> score -> HubSpot ->
+sheet -> Slack -> approval. The mailbox trigger is optional and comes last (section 9), so a missing mailbox
+password does not hold up the main test.
+
 ---
 
 ## 1. Accounts and keys (you create these; never paste them into a file in this repo)
@@ -27,7 +31,7 @@ Time needed: about 60-90 minutes the first time, most of it creating the account
 | Google Cloud | A **service account** JSON key, with the Google Sheets API enabled | console.cloud.google.com -> APIs & Services -> enable "Google Sheets API" -> Credentials -> Create service account -> Keys -> Add key (JSON). Save the file outside this repo. |
 | Google Sheets | A sheet with a tab named **Leads** | Row 1 headers, exactly: `lead_id, received_at, route, tier, tier_reasons, name, company, email, phone, need, budget_eur, timeline, urgency, n8n_execution`. Share the sheet with the service account's `client_email` as **Editor**. Copy the sheet id from its URL (between `/d/` and `/edit`). |
 | Slack | A Slack app with a **bot token** (`xoxb-...`), scope `chat:write` | api.slack.com/apps -> Create app -> OAuth & Permissions -> add `chat:write` -> Install. Use channel `#lead-alerts` and invite the bot (`/invite @yourbot`). An incoming-webhook URL is **not** enough: the Slack nodes post with the bot token. |
-| A test mailbox with IMAP | Host, port, user, password | For Gmail: turn on IMAP and create an app password. Use a mailbox made for testing. |
+| *Optional, later:* a test mailbox | IMAP host, port, user, password (or a Gmail OAuth credential) | Not needed for tests 1-5. See section 9. Use a mailbox made for testing. |
 
 Then put two keys of your own in `.env` (copy `.env.example`; generate each value with
 `python -c "import secrets; print(secrets.token_urlsafe(32))"`):
@@ -70,10 +74,14 @@ Use exactly these names; the nodes look for them.
 | `HubSpot private app` | HubSpot Service Key (App Token) | the service key (or an older private-app token); the credential keeps this name because the nodes look for it |
 | `Google service account` | Google Service Account API | service account email + private key from the JSON file |
 | `Slack bot` | Slack API | the bot token |
-| `IMAP mailbox` | IMAP | host, port (993), user, password, SSL on |
+| `IMAP mailbox` | IMAP | *optional, only for section 9:* host, port (993), user, password, SSL on |
 | `n8n API` | n8n API | API key from n8n **Settings -> n8n API -> Create an API key**; Base URL `http://localhost:5678/api/v1` |
 
 Then open each workflow. Any node with a red warning: open it, pick the credential from the dropdown, close it.
+
+**No mailbox yet?** In the main workflow, select the **Mailbox (IMAP)** node and press **D** (or right-click ->
+Deactivate). A trigger without a credential would stop the workflow from publishing; a deactivated one is skipped.
+This changes only your n8n copy, not the file in the repo. Re-activate it in section 9.
 
 ## 5. Two values only you know
 
@@ -158,10 +166,33 @@ execution), **S11** (the Slack failure message), **S12** (the dead letter in the
 3. Put the real token back in the credential. In the review UI, **Replay** the dead letter. Expect a new main
    workflow execution that completes (contact created, sheet row). Screenshot **S13**.
 
-**Optional test 6 - mailbox trigger**: send an email to the test mailbox with the text of Test 2 from a different
-sender address. Within about a minute a new execution starts from **Mailbox (IMAP)**.
+## 9. Later (optional): the mailbox trigger
 
-## 9. Report back
+Do this once tests 1-5 pass. Two ways to connect a test Gmail mailbox:
+
+**A. IMAP with an app password (what the workflow uses).** In the Google account: turn on 2-Step Verification,
+then create an app password (myaccount.google.com -> Security -> App passwords). New accounts, or accounts with a
+newly added phone, may see "not available for your account" for a while; try again later. In Gmail settings turn
+on IMAP. Credential `IMAP mailbox`: host `imap.gmail.com`, port 993, SSL on, user = the address, password = the
+16-character app password. Then re-activate **Mailbox (IMAP)** (press **D** again), save and publish.
+
+**B. Gmail Trigger with Google OAuth (no app password; not tested).** Replace the IMAP node in your n8n copy with a
+**Gmail Trigger** node:
+1. Google Cloud (same project as the sheet): enable the **Gmail API**; OAuth consent screen -> External, Testing,
+   add the test address as a test user; Credentials -> Create OAuth client ID -> Web application, redirect URI =
+   the one shown in n8n's credential dialog (`http://localhost:5678/rest/oauth2-credential/callback`).
+2. n8n: credential type **Gmail OAuth2 API** with that client id and secret -> Sign in with Google.
+3. Gmail Trigger: Poll every minute, Event "Message Received", **Simplify off** (so it gives `from.value`,
+   `subject`, `text`, `date` like the IMAP node), Filters -> Read status "Unread emails only".
+4. Connect it to **Normalise lead** in place of the IMAP node, and open Normalise's output once to check the
+   rebuilt email has a sender, subject and text.
+Caveats: in Testing mode Google expires the refresh token after 7 days (sign in again); the repo's workflow file
+still uses IMAP, so this is a local change until it has been tested and exported back.
+
+**Test 6 - mailbox trigger**: send an email to the test mailbox with the text of Test 2 from a different sender
+address. Within about a minute a new execution starts from the mailbox trigger. Report it like tests 1-5.
+
+## 10. Report back
 
 For each test: pass or fail, and for a failure the node name and the exact error text (copy from the node's
 output). Put the screenshots in `docs/media/n8n/` named `S1.png` ... `S13.png`. Claude fixes what failed and
