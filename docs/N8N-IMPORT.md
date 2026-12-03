@@ -252,6 +252,6 @@ taken, so S1-S13 are not in the repo.
 
 Found and fixed during the test: on its first poll the IMAP trigger read two unread notices from the mail
 provider's no-reply addresses in the fresh test inbox, and they became a warm and a cold lead in HubSpot and the
-sheet (they have to be deleted by hand). Mail from no-reply, do-not-reply, bounce, postmaster and mailer-daemon senders
+sheet (deleted by hand afterwards). Mail from no-reply, do-not-reply, bounce, postmaster and mailer-daemon senders
 is now junk without a model call (route `junk`, dropped by the router); checked live after the fix (execution 9).
 
