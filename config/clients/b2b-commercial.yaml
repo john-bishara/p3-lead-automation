@@ -21,52 +21,58 @@ routing:
 
 followups:
   # Sent only after a person approved the first reply; stop when the lead writes back. Placeholders:
-  # {first_name} {need} {company} {booking_link}. The booking link is a placeholder (no booking account exists).
+  # {greeting} {need} {company} {booking_link}. The booking link is a placeholder (no booking account exists).
   days: [2, 5, 9]
   booking_link: "https://booking.example/sonnenfeld-gewerbe/erstgespraech"
   sender: "gewerbe@sonnenfeld-energie.example"
   templates:
     de:
       - subject: "Kurze Nachfrage zu {need}"
-        body: "Hallo {first_name},
+        body: |
+          {greeting}
 
-ich wollte kurz nachfragen, ob Sie unsere Antwort zu {need} erhalten haben. Wenn es Ihnen passt, buchen Sie hier direkt ein kostenloses Beratungsgespräch: {booking_link}
+          ich wollte kurz nachfragen, ob Sie unsere Antwort zu {need} erhalten haben. Wenn es Ihnen passt, buchen Sie hier direkt ein kostenloses Beratungsgespräch: {booking_link}
 
-Viele Grüße
-Ihr Sonnenfeld-Team"
+          Viele Grüße
+          Ihr Sonnenfeld-Team
       - subject: "Noch Fragen zu {need}?"
-        body: "Hallo {first_name},
+        body: |
+          {greeting}
 
-falls noch Fragen offen sind: In einem 20-minütigen Gespräch klären wir Kosten, Förderung und Zeitplan. Termin wählen: {booking_link}
+          falls noch Fragen offen sind: In einem 20-minütigen Gespräch klären wir Kosten, Förderung und Zeitplan. Termin wählen: {booking_link}
 
-Viele Grüße
-Ihr Sonnenfeld-Team"
+          Viele Grüße
+          Ihr Sonnenfeld-Team
       - subject: "Letzte Nachricht von uns zu {need}"
-        body: "Hallo {first_name},
+        body: |
+          {greeting}
 
-wir melden uns ein letztes Mal, um Sie nicht zu stören. Wenn das Thema später wieder aktuell wird, finden Sie hier jederzeit einen Termin: {booking_link}
+          wir melden uns ein letztes Mal, um Sie nicht zu stören. Wenn das Thema später wieder aktuell wird, finden Sie hier jederzeit einen Termin: {booking_link}
 
-Viele Grüße
-Ihr Sonnenfeld-Team"
+          Viele Grüße
+          Ihr Sonnenfeld-Team
     en:
       - subject: "Quick follow-up on {need}"
-        body: "Hi {first_name},
+        body: |
+          {greeting}
 
-just checking that you received our reply about {need}. If it suits you, book a free consultation here: {booking_link}
+          Just checking that you received our reply about {need}. If it suits you, book a free consultation here: {booking_link}
 
-Best regards
-The Sonnenfeld team"
+          Best regards
+          The Sonnenfeld team
       - subject: "Any questions about {need}?"
-        body: "Hi {first_name},
+        body: |
+          {greeting}
 
-if anything is still open: in a 20-minute call we cover cost, subsidies and timing. Pick a time: {booking_link}
+          If anything is still open: in a 20-minute call we cover cost, subsidies and timing. Pick a time: {booking_link}
 
-Best regards
-The Sonnenfeld team"
+          Best regards
+          The Sonnenfeld team
       - subject: "Last note from us about {need}"
-        body: "Hi {first_name},
+        body: |
+          {greeting}
 
-this is our last message so we do not crowd your inbox. If the topic comes back later, you can book a time here: {booking_link}
+          This is our last message so we do not crowd your inbox. If the topic comes back later, you can book a time here: {booking_link}
 
-Best regards
-The Sonnenfeld team"
+          Best regards
+          The Sonnenfeld team

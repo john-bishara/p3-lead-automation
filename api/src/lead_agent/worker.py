@@ -117,14 +117,23 @@ class Worker:
                 busy = run_once(self.rt)
                 if time.monotonic() >= next_check:  # speed to lead: hot leads waiting too long for a reply
                     next_check = time.monotonic() + ESCALATION_CHECK_S
-                    escalate_slow_hot_leads(self.rt.store, self.rt.alerts,
-                                            self.rt.pipeline.client.speed_to_lead_minutes)
-                    send_due(self.rt.store, self.mailer, self.rt.alerts)
+                    self._periodic()
             except Exception:  # never let one bad job stop the worker; the lease brings the job back
                 log.exception("worker loop error")
                 busy = False
             if not busy:
                 self._stop.wait(self.idle_s)
+
+    def _periodic(self) -> None:
+        """Once a minute: speed-to-lead alerts, then due mails. Each runs on its own, so one failing never blocks
+        the other."""
+        for name, task in (("speed-to-lead check", lambda: escalate_slow_hot_leads(
+                self.rt.store, self.rt.alerts, self.rt.pipeline.client.speed_to_lead_minutes)),
+                           ("follow-up sending", lambda: send_due(self.rt.store, self.mailer, self.rt.alerts))):
+            try:
+                task()
+            except Exception:
+                log.exception("%s failed", name)
 
     def start(self) -> None:
         for i in range(self.threads):

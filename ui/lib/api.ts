@@ -86,6 +86,7 @@ export type Draft = {
   status: string;
   tier: string;
   fields: Fields;
+  followup_preview?: (QueuedMail & { body: string })[];
 };
 
 export type DeadLetter = { id: string; lead_id: string; target: string; error: string; attempts: number; status: string; created_at: string };

@@ -20,7 +20,7 @@ from typing import Any
 
 from .config import STAFF_DOMAIN
 from .extract_llm import parse_json_object
-from .followup import FollowupPlan, plan_rows, summary
+from .followup import FollowupPlan, build_message, first_name, one_line, plan_rows, stop_other_sequences, summary
 from .llm import Answer, LLMClient
 from .models import LeadFields
 from .store import Store, new_id, now_iso
@@ -64,11 +64,7 @@ def guard_draft(text: str) -> list[str]:
     return problems
 
 
-def _first_name(name: str | None) -> str | None:
-    if not name:
-        return None
-    first = name.split()[0]
-    return first if re.fullmatch(r"[A-Za-zÄÖÜäöüßéèçñ'-]{2,30}", first) else None
+_first_name = first_name  # one rule for drafts and follow-ups
 
 
 def template_draft(fields: LeadFields, language: str) -> tuple[str, str]:
@@ -196,15 +192,18 @@ def approve(store: Store, secret: str, outbox: Path, draft_id: str, token: str, 
                   (now_iso(), actor, draft_id))
         lead = c.execute("SELECT id, fields FROM leads WHERE id = ?", (draft["lead_id"],)).fetchone()
         rows = plan_rows(plan, draft, lead)
+        if rows:
+            stop_other_sequences(c, rows[0]["to_addr"], draft_id)
         for r in rows:
             c.execute(f"INSERT INTO followups ({', '.join(r)}) VALUES ({', '.join('?' for _ in r)})",  # noqa: S608
                       tuple(r.values()))
     to = json.loads(lead["fields"]).get("email") if lead else None
     outbox.mkdir(parents=True, exist_ok=True)
     path = outbox / f"{draft_id}.eml"
-    path.write_text(f"From: anfrage@{STAFF_DOMAIN}\nTo: {to or '[no email: reply via original channel]'}\n"
-                    f"Subject: {draft['subject']}\nX-Lead-Agent-Draft: {draft_id}\nX-Approved-By: {actor}\n\n"
-                    f"{draft['body']}\n", encoding="utf-8", newline="\n")
+    msg = build_message(f"anfrage@{STAFF_DOMAIN}", to or "[no email: reply via original channel]",
+                        draft["subject"] or "", draft["body"], draft_id)
+    msg["X-Approved-By"] = one_line(actor)
+    path.write_bytes(msg.as_bytes())
     store.audit("draft_approved_to_outbox", {"draft_id": draft_id, "file": path.name, "queued_mails": len(rows)},
                 actor=actor)
     return path, summary(rows)
@@ -220,6 +219,7 @@ def reject(store: Store, draft_id: str, actor: str) -> None:
 
 def save_draft(store: Store, lead_id: str, language: str, d: dict[str, Any]) -> str:
     draft_id = new_id("dr")
+    d = {**d, "subject": one_line(d["subject"])}  # a subject is one header line: no CR/LF
     store.insert("drafts", {"id": draft_id, "lead_id": lead_id, "language": language, "subject": d["subject"],
                             "body": d["body"], "source": d["source"],
                             "content_hash": content_hash(d["subject"], d["body"]),

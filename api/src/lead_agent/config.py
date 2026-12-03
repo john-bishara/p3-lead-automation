@@ -189,17 +189,19 @@ def load_settings(**overrides: Any) -> Settings:
         n8n_replay_url=env.get("LEAD_AGENT_N8N_REPLAY_URL", ""),
     )
     s = replace(s, **overrides) if overrides else s
-    live = s.hubspot_backend == "live" or s.sheets_backend == "live"
+    # real Gmail sending counts as live too: mail to real people must not hang on the public demo login
+    live = s.hubspot_backend == "live" or s.sheets_backend == "live" or s.gmail_send
     demo = s.approval_secret == Settings.approval_secret or s.reviewer_key == Settings.reviewer_key
     if (live or s.users_spec) and demo:
-        why = "a live CRM backend is selected" if live else "LEAD_AGENT_USERS is set"
+        why = "a live CRM backend or real Gmail is selected" if live else "LEAD_AGENT_USERS is set"
         raise ValueError(f"{why}: set your own LEAD_AGENT_APPROVAL_SECRET and LEAD_AGENT_REVIEWER_KEY "
                          "(the demo values are public, so anyone could forge a session or call as n8n)")
     if s.users_spec and s.pseudonym_salt == Settings.pseudonym_salt:
         raise ValueError("LEAD_AGENT_USERS is set: set your own LEAD_AGENT_PSEUDONYM_SALT (with the public demo "
                          "salt, a name typed at a failed login could be recovered from the audit trail)")
     if live and not s.users_spec:
-        raise ValueError("a live CRM backend is selected: set LEAD_AGENT_USERS (the demo login is public)")
+        raise ValueError("a live CRM backend or real Gmail is selected: set LEAD_AGENT_USERS (the demo login is "
+                         "public)")
     if s.gmail_send and not (s.gmail_access_token and "@" in s.gmail_from):
         raise ValueError("LEAD_AGENT_GMAIL_SEND=1 needs LEAD_AGENT_GMAIL_ACCESS_TOKEN and LEAD_AGENT_GMAIL_FROM")
     if s.worker_mode not in ("inline", "background"):

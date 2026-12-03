@@ -12,6 +12,7 @@ import httpx
 import pytest
 from conftest import HOT_FORM
 
+from lead_agent.auth import hash_password
 from lead_agent.config import PROJECT_ROOT, load_settings
 from lead_agent.followup import (
     GmailMailer,
@@ -20,6 +21,7 @@ from lead_agent.followup import (
     load_plan,
     plan_rows,
     send_due,
+    stop_for_contact,
 )
 from lead_agent.runtime import Runtime
 
@@ -130,12 +132,20 @@ def test_the_retention_purge_stops_and_blanks_followups(client: Any, rt: Runtime
     assert send_due(rt.store, OutboxMailer(rt.settings.outbox_dir / "f", "a@x.example"), Alerts(), now=later) == []
 
 
-def test_gmail_is_off_by_default_and_needs_a_token_and_sender_when_on(monkeypatch: pytest.MonkeyPatch,
-                                                                       tmp_path: Path) -> None:
+def test_gmail_is_off_by_default_and_refused_with_the_demo_login_or_without_a_token(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     s = load_settings()
     assert s.gmail_send is False
     assert isinstance(build_mailer(replace(s, data_dir=tmp_path), PLAN.sender), OutboxMailer)
     monkeypatch.setenv("LEAD_AGENT_GMAIL_SEND", "1")
+    with pytest.raises(ValueError, match="real Gmail"):  # demo secrets and the public demo login
+        load_settings()
+    monkeypatch.setenv("LEAD_AGENT_APPROVAL_SECRET", "test-secret-" + "a" * 20)
+    monkeypatch.setenv("LEAD_AGENT_REVIEWER_KEY", "test-key-" + "b" * 20)
+    with pytest.raises(ValueError, match="LEAD_AGENT_USERS"):
+        load_settings()
+    monkeypatch.setenv("LEAD_AGENT_USERS", f"rita:reviewer:{hash_password('pw', salt='s')}")
+    monkeypatch.setenv("LEAD_AGENT_PSEUDONYM_SALT", "test-salt-" + "c" * 20)
     with pytest.raises(ValueError, match="GMAIL_ACCESS_TOKEN"):
         load_settings()
     monkeypatch.setenv("LEAD_AGENT_GMAIL_ACCESS_TOKEN", "test-token")
@@ -193,3 +203,115 @@ def test_plans_are_checked(tmp_path: Path) -> None:
                    encoding="utf-8")
     with pytest.raises(ValueError, match="https"):
         load_plan(bad)
+
+
+DRAFT = {"id": "dr_1", "subject": "Ihre Anfrage", "body": "b", "language": "de"}
+
+
+def _lead(**fields: Any) -> dict[str, Any]:
+    import json
+
+    return {"id": "lead_1", "fields": json.dumps({"email": "lena.beispiel@example.com", **fields})}
+
+
+def test_followup_text_is_rendered_exactly_with_greeting_dative_and_line_breaks() -> None:
+    rows = plan_rows(PLAN, DRAFT, _lead(name="Lena Beispiel", need="heat_pump"))
+    assert rows[1]["subject"] == "Kurze Nachfrage zu Ihrer Wärmepumpe"
+    assert rows[1]["body"] == (
+        "Hallo Lena,\n\nich wollte kurz nachfragen, ob Sie unsere Antwort zu Ihrer Wärmepumpe erhalten haben. "
+        "Wenn es Ihnen passt, buchen Sie hier direkt ein kostenloses Beratungsgespräch: "
+        f"{PLAN.booking_link}\n\nViele Grüße\nIhr Sonnenfeld-Team\n")
+    nameless = plan_rows(PLAN, DRAFT, _lead(need="other"))
+    assert nameless[1]["body"].startswith("Guten Tag,\n\n") and "zu Ihrem Anliegen" in nameless[1]["body"]
+
+
+def test_text_a_lead_typed_is_never_expanded_or_turned_into_headers() -> None:
+    hostile = _lead(name="{company} Muster", company="Click https://evil.example now\r\nBcc: x@evil.example",
+                    need="solar_pv")
+    rows = plan_rows(PLAN, {**DRAFT, "subject": "Re\r\nBcc: x@evil.example"}, hostile)
+    assert all("evil" not in r["body"] for r in rows[1:])
+    assert rows[1]["body"].startswith("Guten Tag,")  # "{company}" is not a first name
+    assert all("\n" not in r["subject"] and "\r" not in r["subject"] for r in rows)
+    eml = OutboxMailer(Path("unused"), "a@x.example")
+    from lead_agent.followup import build_message
+
+    msg = build_message(eml.sender, "a@x.example", "Hi\r\nBcc: x@evil.example", "body", "ref")
+    assert "Bcc" not in msg.keys()
+
+
+def test_step_n_waits_for_step_n_minus_1_and_one_step_per_lead_per_pass(client: Any, rt: Runtime) -> None:
+    approve_hot_lead(client)
+    far = datetime.now(UTC) + timedelta(days=30)  # all four are due, e.g. after the worker was down
+    mailer = OutboxMailer(rt.settings.outbox_dir / "f", "a@x.example")
+    steps = []
+    for _ in range(5):
+        for fid in send_due(rt.store, mailer, Alerts(), now=far):
+            steps.append(rt.store.one("SELECT step FROM followups WHERE id = ?", (fid,))["step"])  # type: ignore[index]
+    assert steps == [0, 1, 2, 3]
+
+
+def test_later_steps_wait_while_the_reply_failed(client: Any, rt: Runtime) -> None:
+    approve_hot_lead(client)
+    with rt.store.tx() as c:
+        c.execute("UPDATE followups SET status = 'failed' WHERE step = 0")
+    far = datetime.now(UTC) + timedelta(days=30)
+    assert send_due(rt.store, OutboxMailer(rt.settings.outbox_dir / "f", "a@x.example"), Alerts(), now=far) == []
+
+
+def _status(rt: Runtime, step: int) -> Any:
+    return rt.store.one("SELECT status, attempts, due_at FROM followups WHERE step = ?", (step,))
+
+
+def test_gmail_errors_that_prove_nothing_was_sent_are_retried_then_failed_then_requeued(client: Any,
+                                                                                        rt: Runtime) -> None:
+    approve_hot_lead(client)
+
+    def limited(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(429)
+
+    alerts, at = Alerts(), datetime.now(UTC)
+    for attempt in (1, 2):
+        assert send_due(rt.store, _gmail(limited), alerts, now=at) == []
+        row = _status(rt, 0)
+        assert row["status"] == "scheduled" and row["attempts"] == attempt
+        at = datetime.fromisoformat(row["due_at"])  # retried later, with backoff
+    send_due(rt.store, _gmail(limited), alerts, now=at)
+    assert _status(rt, 0)["status"] == "failed" and alerts.kinds == ["followup_send_failed"]
+    fid = rt.store.one("SELECT id FROM followups WHERE step = 0")["id"]  # type: ignore[index]
+    assert client.post(f"/api/followups/{fid}/requeue", json={}).json() == {"requeued": True}
+    assert client.post(f"/api/followups/{fid}/requeue", json={}).status_code == 409  # only failed / unknown
+    assert len(send_due(rt.store, _gmail(lambda r: httpx.Response(200, json={"id": "x"})), Alerts())) == 1
+
+
+@pytest.mark.parametrize(("handler", "status"), [
+    (lambda r: (_ for _ in ()).throw(httpx.ConnectError("down", request=r)), "scheduled"),
+    (lambda r: httpx.Response(401), "scheduled"),
+    (lambda r: httpx.Response(400), "failed"),
+    (lambda r: httpx.Response(503), "unknown"),
+    (lambda r: (_ for _ in ()).throw(httpx.RemoteProtocolError("dropped", request=r)), "unknown"),
+    (lambda r: httpx.Response(200, content=b"not json"), "sent"),
+])
+def test_gmail_answers_are_classified(client: Any, rt: Runtime, handler: Any, status: str) -> None:
+    approve_hot_lead(client)
+    send_due(rt.store, _gmail(handler), Alerts())
+    assert _status(rt, 0)["status"] == status
+
+
+def test_pending_drafts_show_the_followup_texts_before_approval(client: Any) -> None:
+    client.post("/api/webhooks/form", json=HOT_FORM)
+    pending = [d for d in client.get("/api/drafts").json() if d["status"] == "pending_approval"]
+    preview = pending[0]["followup_preview"]
+    assert [p["step"] for p in preview] == [1, 2, 3] and PLAN.booking_link in preview[0]["body"]
+
+
+def test_a_model_subject_with_a_line_break_is_stored_on_one_line(client: Any, rt: Runtime) -> None:
+    from lead_agent.drafts import save_draft
+
+    out = client.post("/api/webhooks/form", json=HOT_FORM).json()
+    did = save_draft(rt.store, out["lead_id"], "de", {"subject": "Hallo\r\nBcc: x@evil.example", "body": "b",
+                                                       "source": "test"})
+    assert rt.store.one("SELECT subject FROM drafts WHERE id = ?", (did,))["subject"] == "Hallo Bcc: x@evil.example"  # type: ignore[index]
+
+
+def test_stop_for_contact_ignores_a_missing_address(rt: Runtime) -> None:
+    assert stop_for_contact(rt.store, None, "x") == 0

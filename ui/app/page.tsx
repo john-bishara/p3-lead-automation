@@ -339,6 +339,19 @@ function Drafts({ drafts, busy, act }: { drafts: Draft[]; busy: boolean; act: Ac
             <span className="text-xs text-muted">to {d.fields.name ?? "lead"} · {d.language} · {d.source.startsWith("model") ? "AI-generated (KI-generiert)" : `template: ${d.source}`}</span>
           </div>
           <pre className="mt-2 whitespace-pre-wrap rounded border border-line bg-panel p-2 text-sm">{d.body}</pre>
+          {d.status === "pending_approval" && d.followup_preview?.length ? (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-muted">
+                Approving also sends {d.followup_preview.length} follow-up{d.followup_preview.length === 1 ? "" : "s"} (they stop if the lead writes back)
+              </summary>
+              {d.followup_preview.map((f) => (
+                <div key={f.step} className="mt-2">
+                  <div className="text-xs text-muted">Follow-up {f.step} · due {f.due_at.slice(0, 10)} · {f.subject}</div>
+                  <pre className="mt-1 whitespace-pre-wrap rounded border border-line bg-panel p-2">{f.body}</pre>
+                </div>
+              ))}
+            </details>
+          ) : null}
           {d.status === "pending_approval" ? (
             <div className="mt-2 flex gap-2">
               <Button kind="primary" disabled={busy} onClick={() => act(() => api.approveDraft(d.id), approvedNotice)}>

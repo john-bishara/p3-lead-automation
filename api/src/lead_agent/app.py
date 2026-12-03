@@ -21,7 +21,7 @@ from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
 from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
-from .followup import load_plan, stop_for_lead
+from .followup import load_plan, plan_rows, requeue, stop_for_lead
 from .pipeline import RunResult
 from .reliability import Pseudonymizer
 from .runtime import (
@@ -430,7 +430,13 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         sql = "SELECT d.*, l.tier, l.fields FROM drafts d JOIN leads l ON l.id = d.lead_id"
         rows = rt.store.query(sql + (" WHERE d.status = ? ORDER BY d.rowid" if status else " ORDER BY d.rowid"),
                               (status,) if status else ())
-        return _rows(rows, "fields")
+        out = _rows(rows, "fields")
+        for d in out:  # what approving would send: the reply plus these follow-up texts, shown before the click
+            if d["status"] == "pending_approval":
+                lead = {"id": d["lead_id"], "fields": json.dumps(d["fields"])}
+                d["followup_preview"] = [{"step": r["step"], "due_at": r["due_at"], "subject": r["subject"],
+                                          "body": r["body"]} for r in plan_rows(followup_plan, d, lead)[1:]]
+        return out
 
     @app.post("/api/drafts/{draft_id}/approval-token")
     def draft_token(draft_id: str, request: Request, body: TokenBody | None = None) -> dict[str, Any]:
@@ -459,6 +465,12 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def lead_followups(lead_id: str) -> list[dict[str, Any]]:
         return rt.store.query("SELECT id, step, subject, due_at, status, stop_reason, transport, sent_at "
                               "FROM followups WHERE lead_id = ? ORDER BY step", (lead_id,))
+
+    @app.post("/api/followups/{followup_id}/requeue")
+    def followup_requeue(followup_id: str, request: Request) -> dict[str, Any]:
+        if not requeue(rt.store, followup_id, actor(request)):
+            raise HTTPException(409, "only a failed or unknown mail can be requeued")
+        return {"requeued": True}
 
     @app.post("/api/leads/{lead_id}/followups/stop")
     def lead_followups_stop(lead_id: str, request: Request) -> dict[str, Any]:

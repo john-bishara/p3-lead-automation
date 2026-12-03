@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS followups (
   id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, draft_id TEXT NOT NULL, step INTEGER NOT NULL, to_addr TEXT NOT NULL,
   subject TEXT NOT NULL, body TEXT NOT NULL, due_at TEXT NOT NULL, status TEXT NOT NULL, stop_reason TEXT,
   transport TEXT, transport_ref TEXT, created_at TEXT NOT NULL, claimed_at TEXT, sent_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
   UNIQUE (draft_id, step));
 CREATE INDEX IF NOT EXISTS followups_due ON followups(status, due_at);
 CREATE TABLE IF NOT EXISTS model_spend (month TEXT PRIMARY KEY, usd REAL NOT NULL);
