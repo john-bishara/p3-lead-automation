@@ -108,6 +108,13 @@ class Settings:
         return parse_users(self.users_spec) if self.users_spec else demo_users()
 
 
+def _int(name: str, raw: str, default: int) -> int:
+    try:
+        return int(raw.strip()) if raw.strip() else default
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number, got {raw!r}") from None
+
+
 def _usd(raw: str, default: float) -> float:
     try:
         return float(raw.strip()) if raw.strip() else default
@@ -135,7 +142,7 @@ def load_settings(**overrides: Any) -> Settings:
         scoring_file=Path(env.get("LEAD_AGENT_SCORING_FILE", str(s.scoring_file))),
         model=env.get("LEAD_AGENT_MODEL", s.model),
         worker_mode=env.get("LEAD_AGENT_WORKER", "").strip() or s.worker_mode,
-        worker_threads=int(env.get("LEAD_AGENT_WORKER_THREADS", "").strip() or s.worker_threads),
+        worker_threads=_int("LEAD_AGENT_WORKER_THREADS", env.get("LEAD_AGENT_WORKER_THREADS", ""), s.worker_threads),
         max_usd_per_month=_usd(env.get("LEAD_AGENT_MAX_USD_PER_MONTH", ""), s.max_usd_per_month),
         whatsapp_app_secret=env.get("LEAD_AGENT_WHATSAPP_APP_SECRET", s.whatsapp_app_secret),
         whatsapp_verify_token=env.get("LEAD_AGENT_WHATSAPP_VERIFY_TOKEN", s.whatsapp_verify_token),
