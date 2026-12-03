@@ -24,7 +24,6 @@ class ScoringRules:
     hot_budget_eur: int = 10_000
     cold_budget_eur: int = 3_000
     hot_timelines: tuple[str, ...] = ("asap", "1_3_months")
-    review_confidence_below: float = 0.6
 
 
 def load_scoring(path: Path) -> ScoringRules:
@@ -34,7 +33,6 @@ def load_scoring(path: Path) -> ScoringRules:
         hot_budget_eur=int(raw.get("hot_budget_eur", base.hot_budget_eur)),
         cold_budget_eur=int(raw.get("cold_budget_eur", base.cold_budget_eur)),
         hot_timelines=tuple(raw.get("hot_timelines", base.hot_timelines)),
-        review_confidence_below=float(raw.get("review_confidence_below", base.review_confidence_below)),
     )
 
 
