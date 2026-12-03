@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import statistics
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -13,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
+from .auth import Principal, issue_session, read_session, verify_password
 from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_payload, verify_signature
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
@@ -22,6 +24,19 @@ from .runtime import Runtime, build_runtime, ingest, replay_pipeline_dead_letter
 from .store import new_id, now_iso
 
 MAX_BODY_BYTES = 256 * 1024
+
+# Who may call what. Everything under /api that is not listed needs a signed-in person (reviewer or admin).
+PUBLIC = {("GET", "/api/health"), ("POST", "/api/webhooks/form"), ("GET", "/api/webhooks/whatsapp"),
+          ("POST", "/api/webhooks/whatsapp"), ("POST", "/api/login")}
+SERVICE_ONLY = {("POST", "/api/score"), ("POST", "/api/dead-letters/n8n")}  # n8n, with the reviewer key
+PERSON_OR_SERVICE = re.compile(r"^/api/drafts/[A-Za-z0-9_-]{1,80}/(approval-token|approve)$")  # n8n's approval path
+ADMIN_ONLY = {("POST", "/api/demo/load"), ("POST", "/api/demo/crm-outage")}
+SERVICE = Principal("n8n", "service")
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=60)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class ResolveBody(BaseModel):
@@ -97,12 +112,43 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     rt = runtime or build_runtime(settings)
     app = FastAPI(title="Inbound Lead & Inbox Automation Agent", version="0.1.0")
     app.state.rt = rt
+    users = settings.users()
+
+    def principal_of(request: Request) -> Principal | None:
+        sent = request.headers.get("authorization", "")
+        if sent.startswith("Session "):
+            return read_session(settings.approval_secret, sent.removeprefix("Session "), users)
+        if sent.startswith("Bearer ") and hmac.compare_digest(sent.encode(), f"Bearer {settings.reviewer_key}".encode()):
+            return SERVICE
+        return None
+
+    def refusal(request: Request, who: Principal | None) -> JSONResponse | None:
+        key = (request.method, request.url.path)
+        if key in PUBLIC or not request.url.path.startswith("/api/"):
+            return None
+        if who is None:
+            rt.store.audit("unauthenticated_request_refused", {"path": request.url.path[:100]})
+            return JSONResponse({"detail": "sign in first"}, status_code=401)
+        if key in SERVICE_ONLY:
+            return None if not who.is_person else JSONResponse({"detail": "service key required"}, status_code=401)
+        if PERSON_OR_SERVICE.match(request.url.path):
+            return None
+        if not who.is_person:
+            return JSONResponse({"detail": "this endpoint is for signed-in people"}, status_code=403)
+        if key in ADMIN_ONLY and who.role != "admin":
+            return JSONResponse({"detail": "admin only"}, status_code=403)
+        return None
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Any) -> Response:
         host = request.headers.get("host", "")
         if host not in settings.host_allowlist and host != "testserver":
             return JSONResponse({"detail": "invalid host header"}, status_code=400)
+        who = principal_of(request)
+        refused = refusal(request, who)
+        if refused is not None:
+            return refused
+        request.state.principal = who
         if request.method == "POST":
             if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
                 return JSONResponse({"detail": "body too large"}, status_code=413)
@@ -115,7 +161,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         return response
 
     def actor(request: Request) -> str:
-        return (request.headers.get("x-reviewer") or "reviewer (demo)")[:60]
+        """The signed-in user (from the session token, never from a header the caller sets), or "n8n"."""
+        who: Principal | None = getattr(request.state, "principal", None)
+        return who.name if who else "anonymous"
 
     def require_reviewer(request: Request) -> None:
         """The reviewer key guards approval tokens and the n8n endpoints. The UI's server-side proxy adds it (never
@@ -124,6 +172,25 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         if not hmac.compare_digest(sent.encode(), f"Bearer {settings.reviewer_key}".encode()):
             rt.store.audit("reviewer_key_refused", {"path": request.url.path[:100]})
             raise HTTPException(401, "reviewer key required")
+
+    # ------------------------------------------------------------------------------------------- login
+    @app.post("/api/login")
+    def login(body: LoginBody) -> dict[str, Any]:
+        user = users.get(body.username)
+        # verify against a dummy hash for an unknown name too, so the timing does not reveal which names exist
+        ok = verify_password(body.password, user.password_hash if user else next(iter(users.values())).password_hash)
+        if not (user and ok):
+            rt.store.audit("login_failed", {"username": body.username[:60]})
+            raise HTTPException(401, "wrong user name or password")
+        token, exp = issue_session(settings.approval_secret, user)
+        rt.store.audit("login", {"role": user.role}, actor=user.name)
+        return {"token": token, "user": user.name, "role": user.role,
+                "expires_at": datetime.fromtimestamp(exp, UTC).isoformat(timespec="seconds")}
+
+    @app.get("/api/me")
+    def me(request: Request) -> dict[str, Any]:
+        who: Principal = request.state.principal
+        return {"user": who.name, "role": who.role}
 
     # ------------------------------------------------------------------------------------------ health
     @app.get("/api/health")
@@ -313,7 +380,6 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
 
     @app.post("/api/drafts/{draft_id}/approval-token")
     def draft_token(draft_id: str, request: Request, body: TokenBody | None = None) -> dict[str, Any]:
-        require_reviewer(request)
         ttl = max(1, min((body or TokenBody()).ttl_minutes, 1440))
         try:
             token = mint_token(rt.store, settings.approval_secret, draft_id, actor(request), ttl_minutes=ttl)
@@ -326,8 +392,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     @app.post("/api/drafts/{draft_id}/approve")
     def draft_approve(draft_id: str, body: ApproveBody, request: Request) -> dict[str, Any]:
         try:
+            who = actor(request)
             path = approve(rt.store, settings.approval_secret, settings.outbox_dir, draft_id, body.token,
-                           actor(request))
+                           "approval link (via n8n)" if who == SERVICE.name else who)
         except ApprovalError as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"approved": True, "outbox_file": path.name, "sent": False}

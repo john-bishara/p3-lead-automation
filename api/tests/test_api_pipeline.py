@@ -94,13 +94,16 @@ def reviewer(rt: Runtime) -> dict[str, str]:
     return {"Authorization": f"Bearer {rt.settings.reviewer_key}"}
 
 
-def test_draft_approval_needs_a_signed_token_single_use(client: Any, rt: Runtime) -> None:
+def test_draft_approval_needs_a_signed_token_single_use(client: Any, anon: Any, rt: Runtime) -> None:
     draft_id = post(client, "/api/webhooks/form", HOT_FORM).json()["draft_id"]
     assert post(client, f"/api/drafts/{draft_id}/approve", {"token": "guess"}).status_code == 409
-    # minting needs the reviewer key: no header, a wrong key and the old X-Human-Click header are all refused
-    assert post(client, f"/api/drafts/{draft_id}/approval-token").status_code == 401
-    assert post(client, f"/api/drafts/{draft_id}/approval-token", Authorization="Bearer wrong").status_code == 401
-    assert post(client, f"/api/drafts/{draft_id}/approval-token", **{"X-Human-Click": "1"}).status_code == 401
+    # minting needs a signed-in person or n8n's reviewer key: no header, a wrong key, a forged session and the old
+    # X-Human-Click header are all refused
+    assert post(anon, f"/api/drafts/{draft_id}/approval-token").status_code == 401
+    assert post(anon, f"/api/drafts/{draft_id}/approval-token", Authorization="Bearer wrong").status_code == 401
+    assert post(anon, f"/api/drafts/{draft_id}/approval-token", Authorization="Session s1.e30.x").status_code == 401
+    assert post(anon, f"/api/drafts/{draft_id}/approval-token", **{"X-Human-Click": "1"}).status_code == 401
+    assert post(client, f"/api/drafts/{draft_id}/approval-token").status_code == 200  # a signed-in reviewer
     minted = post(client, f"/api/drafts/{draft_id}/approval-token", **reviewer(rt)).json()
     token = minted["token"]
     assert token.startswith("v1.") and minted["expires_at"]
