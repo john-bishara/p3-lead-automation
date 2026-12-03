@@ -13,6 +13,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .dedupe import LEAD_MATCH_COLUMNS, match_keys
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL, external_id TEXT NOT NULL, idem_key TEXT NOT NULL UNIQUE,
@@ -25,7 +27,8 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS leads (
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL, run_id TEXT NOT NULL, contact_match TEXT, match_method TEXT,
   fields TEXT NOT NULL, intent TEXT, language TEXT, tier TEXT, reasons TEXT, confidence REAL,
-  issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL);
+  issues TEXT, crm_status TEXT NOT NULL, created_at TEXT NOT NULL,
+  match_email TEXT, match_phone TEXT, match_name TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_message ON leads(message_id);
 CREATE TABLE IF NOT EXISTS contacts (
   id TEXT PRIMARY KEY, name TEXT, company TEXT, email TEXT, phone TEXT, origin TEXT NOT NULL,
@@ -73,7 +76,22 @@ class Store:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(SCHEMA)
+            self._add_match_keys()
             self._conn.commit()
+
+    def _add_match_keys(self) -> None:
+        """Databases made before the match keys existed: add the columns, fill them once, index them."""
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(leads)")}
+        for col in LEAD_MATCH_COLUMNS:
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE leads ADD COLUMN {col} TEXT")
+        if len(have & set(LEAD_MATCH_COLUMNS)) < len(LEAD_MATCH_COLUMNS):
+            for row in self._conn.execute("SELECT id, fields FROM leads WHERE fields != '{}'").fetchall():
+                keys = match_keys(json.loads(row["fields"] or "{}"))
+                self._conn.execute("UPDATE leads SET match_email = ?, match_phone = ?, match_name = ? WHERE id = ?",
+                                   (keys["match_email"], keys["match_phone"], keys["match_name"], row["id"]))
+        for col in LEAD_MATCH_COLUMNS:
+            self._conn.execute(f"CREATE INDEX IF NOT EXISTS leads_{col} ON leads({col})")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
@@ -122,7 +140,8 @@ class Store:
                             "ELSE json_object('crm_writer', json_extract(meta, '$.crm_writer')) END "
                             "WHERE created_at < ? AND purged = 0", (cutoff,))
             c.execute("UPDATE drafts SET body = '[purged]' WHERE created_at < ?", (cutoff,))
-            c.execute("UPDATE leads SET fields = '{}' WHERE created_at < ?", (cutoff,))
+            c.execute("UPDATE leads SET fields = '{}', match_email = NULL, match_phone = NULL, match_name = NULL "
+                      "WHERE created_at < ?", (cutoff,))
             # closed dead letters no longer need their payload; open ones stay replayable until a person acts
             c.execute("UPDATE dead_letters SET payload = '{}' WHERE updated_at < ? AND status != 'open'", (cutoff,))
             return cur.rowcount
