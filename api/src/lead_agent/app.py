@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import statistics
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 from .channels import FolderMailbox, parse_eml, parse_form, parse_webhook, sign_payload, verify_signature
 from .config import Settings, load_settings
 from .dataset import form_payload, load_messages, whatsapp_payload
-from .drafts import ApprovalError, approve, mint_token, reject
-from .runtime import Runtime, build_runtime, ingest
+from .drafts import TOKEN_TTL_MIN, ApprovalError, approve, mint_token, reject
+from .pipeline import RunResult
+from .runtime import Runtime, build_runtime, ingest, run_pipeline
+from .store import new_id, now_iso
 
 MAX_BODY_BYTES = 256 * 1024
 
@@ -26,6 +31,38 @@ class ResolveBody(BaseModel):
 
 class ApproveBody(BaseModel):
     token: str
+
+
+class TokenBody(BaseModel):
+    ttl_minutes: int = TOKEN_TTL_MIN
+
+
+class ScoreBody(BaseModel):
+    """What n8n sends: a web-form submission, or a raw RFC 822 email from the IMAP trigger."""
+
+    channel: Literal["form", "email"]
+    form: dict[str, Any] | None = None
+    raw_email: str | None = Field(default=None, max_length=200_000)
+    replay: bool = False  # a dead letter re-sent by the error-workflow replay: return the original result
+    # n8n's execution id: a retry of the same execution (lost response) gets the original result, not "duplicate"
+    request_id: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _one_input(self) -> ScoreBody:
+        if self.channel == "form" and not self.form:
+            raise ValueError("channel 'form' needs 'form'")
+        if self.channel == "email" and not self.raw_email:
+            raise ValueError("channel 'email' needs 'raw_email'")
+        return self
+
+
+class N8nDeadLetter(BaseModel):
+    workflow: str = Field(max_length=200)
+    execution_id: str = Field(max_length=100)
+    node: str = Field(max_length=200)
+    error: str = Field(max_length=2000)
+    lead_id: str | None = Field(default=None, max_length=100)
+    payload: dict[str, Any] | None = None
 
 
 class DemoLoadBody(BaseModel):
@@ -80,6 +117,14 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def actor(request: Request) -> str:
         return (request.headers.get("x-reviewer") or "reviewer (demo)")[:60]
 
+    def require_reviewer(request: Request) -> None:
+        """The reviewer key guards approval tokens and the n8n endpoints. The UI's server-side proxy adds it (never
+        the browser); n8n sends it from a Header Auth credential."""
+        sent = request.headers.get("authorization", "")
+        if not hmac.compare_digest(sent.encode(), f"Bearer {settings.reviewer_key}".encode()):
+            rt.store.audit("reviewer_key_refused", {"path": request.url.path[:100]})
+            raise HTTPException(401, "reviewer key required")
+
     # ------------------------------------------------------------------------------------------ health
     @app.get("/api/health")
     def health() -> dict[str, Any]:
@@ -110,6 +155,34 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         except ValueError as exc:
             raise HTTPException(400, "invalid JSON") from exc
         return {"results": [ingest(rt, m) for m in parse_webhook(payload)]}
+
+    @app.post("/api/score")
+    def score(body: ScoreBody, request: Request) -> dict[str, Any]:
+        """n8n path: normalise, extract, dedupe, qualify, route and (hot) draft a reply. No CRM write here: the
+        n8n workflow writes HubSpot and the sheet itself, so a lead is never written twice."""
+        require_reviewer(request)
+        msg = parse_form(body.form or {}) if body.channel == "form" else parse_eml(body.raw_email or "")
+        req_key = f"n8n-score:{body.request_id}" if body.request_id else None
+        seen = rt.store.one("SELECT result FROM idempotency WHERE key = ?", (req_key,)) if req_key else None
+        if seen:  # the same n8n item retried (lost response): answer again, never score twice
+            res = RunResult(message_id=seen["result"], status="duplicate")
+        else:
+            res = run_pipeline(rt, msg, actor="n8n", crm_writes=False)
+        if res.status == "failed":
+            raise HTTPException(500, f"scoring failed for message {res.message_id}; it is in the dead-letter list")
+        lead = rt.store.one("SELECT * FROM leads WHERE message_id = ?", (res.message_id,))
+        if lead is None:  # cannot happen after a successful run; fail loudly rather than guess
+            raise HTTPException(500, "lead not found after scoring")
+        view = _lead_view(rt, lead)
+        duplicate = res.status == "duplicate"
+        if req_key and not seen and not duplicate:
+            rt.store.insert("idempotency", {"key": req_key, "target": "n8n-score", "result": res.message_id,
+                                            "created_at": now_iso()})
+        same_request = seen is not None
+        if duplicate and not body.replay and not same_request:
+            view["route"] = "duplicate"
+        return {**view, "message_id": res.message_id, "duplicate": duplicate, "crm_written_by": "n8n",
+                "est_cost_usd": round(res.est_cost_usd, 6)}
 
     @app.post("/api/mailbox/poll")
     def mailbox_poll() -> dict[str, Any]:
@@ -146,6 +219,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
 
     @app.post("/api/demo/crm-outage")
     def demo_outage(body: OutageBody) -> dict[str, Any]:
+        if rt.hubspot is None:
+            raise HTTPException(409, "outage simulation exists only for the mock CRM (LEAD_AGENT_HUBSPOT=mock)")
         rt.hubspot.outage = body.on
         rt.store.audit("demo_crm_outage_toggled", {"on": body.on})
         return {"hubspot_outage": body.on}
@@ -181,7 +256,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
                              "per_lead": round(total / len(leads), 6) if leads else None,
                              "note": "ESTIMATE: tokens x list price; mock answers use chars/4 token estimates"},
             "extraction_sources": sources,
-            "hubspot_outage": rt.hubspot.outage,
+            "hubspot_outage": rt.hubspot.outage if rt.hubspot else False,
+            "crm": {"hubspot": settings.hubspot_backend, "sheets": settings.sheets_backend},
         }
 
     @app.get("/api/runs")
@@ -236,19 +312,22 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         return _rows(rows, "fields")
 
     @app.post("/api/drafts/{draft_id}/approval-token")
-    def draft_token(draft_id: str, request: Request) -> dict[str, Any]:
-        """Issued only for a human click in the UI (header X-Human-Click: 1, sent by the approve button)."""
-        if request.headers.get("x-human-click") != "1":
-            raise HTTPException(403, "approval tokens are issued only for a click in the review UI")
+    def draft_token(draft_id: str, request: Request, body: TokenBody | None = None) -> dict[str, Any]:
+        require_reviewer(request)
+        ttl = max(1, min((body or TokenBody()).ttl_minutes, 1440))
         try:
-            return {"token": mint_token(rt.store, draft_id, actor(request)), "ttl_minutes": 15}
+            token = mint_token(rt.store, settings.approval_secret, draft_id, actor(request), ttl_minutes=ttl)
         except ApprovalError as exc:
             raise HTTPException(409, str(exc)) from exc
+        exp = int(token.split(".")[2])
+        return {"token": token, "ttl_minutes": ttl,
+                "expires_at": datetime.fromtimestamp(exp, UTC).isoformat(timespec="seconds")}
 
     @app.post("/api/drafts/{draft_id}/approve")
     def draft_approve(draft_id: str, body: ApproveBody, request: Request) -> dict[str, Any]:
         try:
-            path = approve(rt.store, settings.outbox_dir, draft_id, body.token, actor(request))
+            path = approve(rt.store, settings.approval_secret, settings.outbox_dir, draft_id, body.token,
+                           actor(request))
         except ApprovalError as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"approved": True, "outbox_file": path.name, "sent": False}
@@ -265,8 +344,31 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     def dead_letters() -> list[dict[str, Any]]:
         return _rows(rt.store.query("SELECT * FROM dead_letters ORDER BY rowid DESC"), "payload")
 
+    @app.post("/api/dead-letters/n8n")
+    def n8n_dead_letter(body: N8nDeadLetter, request: Request) -> dict[str, Any]:
+        """Written by the n8n error workflow: the failed node, the error and the lead's input, so it can be
+        replayed (re-sent to the n8n form webhook) from the dead-letter list."""
+        require_reviewer(request)
+        dl_id = new_id("dl")
+        rt.store.insert("dead_letters", {
+            "id": dl_id, "lead_id": body.lead_id, "message_id": None, "target": f"n8n: {body.node}",
+            "error": body.error, "attempts": 1,
+            "payload": body.payload or {"note": "no input captured", "execution_id": body.execution_id},
+            "idem_key": f"n8n:{body.workflow}:{body.execution_id}", "status": "open",
+            "created_at": now_iso(), "updated_at": now_iso()})
+        rt.alerts.raise_alert("error", "n8n_failure", f"n8n workflow '{body.workflow}' failed at node '{body.node}' "
+                                                      f"(execution {body.execution_id}, lead {body.lead_id or '?'})")
+        rt.store.audit("n8n_dead_letter", {"dead_letter_id": dl_id, "node": body.node,
+                                           "execution_id": body.execution_id}, actor="n8n")
+        return {"id": dl_id}
+
     @app.post("/api/dead-letters/{dl_id}/replay")
     def dl_replay(dl_id: str, request: Request) -> dict[str, Any]:
+        row = rt.store.one("SELECT target, payload, status FROM dead_letters WHERE id = ?", (dl_id,))
+        if row and str(row["target"]).startswith("n8n:"):
+            if row["status"] == "replayed":
+                return {"ok": True, "target": "n8n", "attempts": 0, "error": "already replayed"}
+            return _replay_n8n(rt, dl_id, json.loads(row["payload"]), actor(request))
         try:
             res = rt.writer.replay(dl_id, actor(request))
         except KeyError as exc:
@@ -282,6 +384,39 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         return _rows(rt.store.query("SELECT * FROM audit ORDER BY seq DESC LIMIT ?", (min(limit, 1000),)), "details")
 
     return app
+
+
+def _lead_view(rt: Runtime, lead: dict[str, Any]) -> dict[str, Any]:
+    """What n8n needs to route a lead: route, tier, reasons, fields and the pending draft (if any)."""
+    review = rt.store.one("SELECT reasons FROM review_queue WHERE lead_id = ?", (lead["id"],))
+    draft = rt.store.one("SELECT id, subject, body, status, source FROM drafts WHERE lead_id = ? "
+                         "ORDER BY rowid DESC LIMIT 1", (lead["id"],))
+    if review:
+        route = "review"
+    elif lead["intent"] == "spam":
+        route = "junk"
+    else:
+        route = "hot" if lead["tier"] == "hot" else "warm_or_cold"
+    return {"lead_id": lead["id"], "route": route, "tier": lead["tier"], "intent": lead["intent"],
+            "language": lead["language"], "tier_reasons": json.loads(lead["reasons"] or "[]"),
+            "review_reasons": json.loads(review["reasons"]) if review else [],
+            "fields": json.loads(lead["fields"] or "{}"), "draft": draft}
+
+
+def _replay_n8n(rt: Runtime, dl_id: str, payload: dict[str, Any], who: str) -> dict[str, Any]:
+    if "channel" not in payload:
+        raise HTTPException(409, "this dead letter has no saved input to replay; re-run the execution in n8n")
+    try:
+        status = rt.n8n_replay.send(payload)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except httpx.HTTPError as exc:
+        return {"ok": False, "target": "n8n", "attempts": 1, "error": f"n8n unreachable ({type(exc).__name__})"}
+    ok = status < 300
+    rt.store.audit("dead_letter_replayed_to_n8n", {"dead_letter_id": dl_id, "http_status": status}, actor=who)
+    if ok:
+        rt.store.update("dead_letters", "id", dl_id, status="replayed", updated_at=now_iso())
+    return {"ok": ok, "target": "n8n", "attempts": 1, "error": "" if ok else f"n8n answered HTTP {status}"}
 
 
 def _poll(rt: Runtime, keys: dict[str, str]) -> list[dict[str, Any]]:

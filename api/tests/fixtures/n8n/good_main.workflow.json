@@ -1,0 +1,22 @@
+{
+  "name": "Fixture: good main workflow",
+  "id": "fixtureMain0001",
+  "nodes": [
+    {"id": "1", "name": "Form", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0],
+     "parameters": {"httpMethod": "POST", "path": "lead-form"}},
+    {"id": "2", "name": "Normalise", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [200, 0],
+     "parameters": {"jsCode": "return $input.all();"}},
+    {"id": "3", "name": "Score", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [400, 0],
+     "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 2000,
+     "parameters": {"method": "POST", "url": "http://api:8004/api/score", "authentication": "genericCredentialType",
+                    "genericAuthType": "httpHeaderAuth"},
+     "credentials": {"httpHeaderAuth": {"id": "REPLACE_ME", "name": "Lead Agent reviewer key"}}},
+    {"id": "4", "name": "Note", "type": "n8n-nodes-base.stickyNote", "typeVersion": 1, "position": [0, -200],
+     "parameters": {"content": "A note"}}
+  ],
+  "connections": {
+    "Form": {"main": [[{"node": "Normalise", "type": "main", "index": 0}]]},
+    "Normalise": {"main": [[{"node": "Score", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "errorWorkflow": "fixtureErr0001"}
+}

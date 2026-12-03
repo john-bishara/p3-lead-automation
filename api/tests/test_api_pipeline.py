@@ -90,16 +90,31 @@ def test_spam_is_junked_without_crm_write(client: Any, rt: Runtime) -> None:
     assert len(rt.hubspot.contacts) == 0
 
 
-def test_draft_approval_needs_a_human_token_single_use(client: Any, rt: Runtime) -> None:
+def reviewer(rt: Runtime) -> dict[str, str]:
+    return {"Authorization": f"Bearer {rt.settings.reviewer_key}"}
+
+
+def test_draft_approval_needs_a_signed_token_single_use(client: Any, rt: Runtime) -> None:
     draft_id = post(client, "/api/webhooks/form", HOT_FORM).json()["draft_id"]
     assert post(client, f"/api/drafts/{draft_id}/approve", {"token": "guess"}).status_code == 409
-    assert post(client, f"/api/drafts/{draft_id}/approval-token").status_code == 403  # no UI click header
-    token = post(client, f"/api/drafts/{draft_id}/approval-token", **{"X-Human-Click": "1"}).json()["token"]
+    # minting needs the reviewer key: no header, a wrong key and the old X-Human-Click header are all refused
+    assert post(client, f"/api/drafts/{draft_id}/approval-token").status_code == 401
+    assert post(client, f"/api/drafts/{draft_id}/approval-token", Authorization="Bearer wrong").status_code == 401
+    assert post(client, f"/api/drafts/{draft_id}/approval-token", **{"X-Human-Click": "1"}).status_code == 401
+    minted = post(client, f"/api/drafts/{draft_id}/approval-token", **reviewer(rt)).json()
+    token = minted["token"]
+    assert token.startswith("v1.") and minted["expires_at"]
     ok = post(client, f"/api/drafts/{draft_id}/approve", {"token": token})
     assert ok.status_code == 200 and ok.json()["sent"] is False
     eml = (rt.settings.outbox_dir / ok.json()["outbox_file"]).read_text(encoding="utf-8")
     assert "To: lena.beispiel@example.com" in eml
     assert post(client, f"/api/drafts/{draft_id}/approve", {"token": token}).status_code == 409  # single use
+
+
+def test_approval_token_ttl_is_capped(client: Any, rt: Runtime) -> None:
+    draft_id = post(client, "/api/webhooks/form", HOT_FORM).json()["draft_id"]
+    r = post(client, f"/api/drafts/{draft_id}/approval-token", {"ttl_minutes": 999999}, **reviewer(rt))
+    assert r.status_code == 200 and r.json()["ttl_minutes"] == 1440
 
 
 def test_crm_outage_dead_letters_alerts_and_replay(client: Any, rt: Runtime) -> None:

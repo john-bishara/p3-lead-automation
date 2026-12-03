@@ -23,7 +23,7 @@ def _hot_lead(rt: Runtime) -> dict[str, Any]:
 
 
 def test_tool_annotations_read_only_except_the_gated_approve(rt: Runtime) -> None:
-    server = build_server(LeadTools(rt.store, rt.settings.outbox_dir))
+    server = build_server(LeadTools(rt.store, rt.settings.outbox_dir, rt.settings.approval_secret))
     tools = anyio.run(server.list_tools)
     names = {t.name for t in tools}
     assert names == set(READ_TOOLS) | set(WRITE_TOOLS)
@@ -35,7 +35,7 @@ def test_tool_annotations_read_only_except_the_gated_approve(rt: Runtime) -> Non
 
 def test_read_tools_mask_contact_details(rt: Runtime) -> None:
     _hot_lead(rt)
-    tools = LeadTools(rt.store, rt.settings.outbox_dir)
+    tools = LeadTools(rt.store, rt.settings.outbox_dir, rt.settings.approval_secret)
     dumped = json.dumps([tools.list_leads(), tools.get_metrics(), tools.list_drafts()])
     assert "lena.beispiel@example.com" not in dumped and "l***@example.com" in dumped
     assert "+4915155501111" not in dumped
@@ -44,10 +44,10 @@ def test_read_tools_mask_contact_details(rt: Runtime) -> None:
 
 def test_approve_draft_refuses_without_a_ui_token_and_accepts_one(rt: Runtime) -> None:
     draft_id = _hot_lead(rt)["draft_id"]
-    tools = LeadTools(rt.store, rt.settings.outbox_dir)
+    tools = LeadTools(rt.store, rt.settings.outbox_dir, rt.settings.approval_secret)
     refused = tools.approve_draft(draft_id, "x" * 43)
     assert refused == {"ok": False, "error": "invalid approval token"}
-    token = mint_token(rt.store, draft_id, "reviewer")  # what the UI's Approve click does
+    token = mint_token(rt.store, rt.settings.approval_secret, draft_id, "reviewer")  # issued to a reviewer
     ok = tools.approve_draft(draft_id, token)
     assert ok["ok"] is True and ok["sent"] is False
     assert tools.approve_draft(draft_id, token)["ok"] is False

@@ -1,6 +1,8 @@
 # Offline demo: `docker compose up --build`, then open http://localhost:3004
+# With n8n:     `docker compose --profile n8n up --build`, then open http://localhost:5678 (docs/N8N-IMPORT.md)
 # Ports are published on 127.0.0.1 only. Fixtures and config are mounted read-only. Demo state lives in memory
-# (tmpfs): every fresh `up` starts clean.
+# (tmpfs): every fresh `up` starts clean. n8n keeps its own data (workflows, credentials) in the n8n_data volume.
+# Keys: the demo defaults below work offline; set your own in .env (see .env.example) before connecting real accounts.
 services:
   api:
     build:
@@ -12,6 +14,9 @@ services:
       # offline replays recorded model answers (no API key, no network). claude-cli is host-only.
       LEAD_AGENT_MODE: offline
       LEAD_AGENT_ALERT_WEBHOOK_URL: ${LEAD_AGENT_ALERT_WEBHOOK_URL:-}
+      LEAD_AGENT_REVIEWER_KEY: ${LEAD_AGENT_REVIEWER_KEY:-demo-reviewer-key-change-me}
+      LEAD_AGENT_APPROVAL_SECRET: ${LEAD_AGENT_APPROVAL_SECRET:-demo-approval-secret-change-me}
+      LEAD_AGENT_N8N_REPLAY_URL: ${LEAD_AGENT_N8N_REPLAY_URL:-http://n8n:5678/webhook/lead-form}
     volumes:
       - ./fixtures:/app/fixtures:ro
       - ./config:/app/config:ro
@@ -31,6 +36,7 @@ services:
       - "127.0.0.1:3004:3004"
     environment:
       API_URL: http://api:8004
+      LEAD_AGENT_REVIEWER_KEY: ${LEAD_AGENT_REVIEWER_KEY:-demo-reviewer-key-change-me}
     depends_on:
       api:
         condition: service_healthy
@@ -40,3 +46,26 @@ services:
       timeout: 5s
       retries: 30
       start_period: 15s
+
+  # Optional: `--profile n8n`. Self-hosted n8n that calls the API at http://api:8004 on the compose network.
+  n8n:
+    profiles: ["n8n"]
+    image: docker.n8n.io/n8nio/n8n:3.4.3
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      WEBHOOK_URL: http://localhost:5678/
+      GENERIC_TIMEZONE: Europe/Berlin
+      TZ: Europe/Berlin
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./integrations/n8n:/import:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  n8n_data:

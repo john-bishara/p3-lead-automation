@@ -1,0 +1,127 @@
+{
+  "split": "heldout",
+  "generated_at": "2026-12-03T11:37:50+00:00",
+  "extract_prompt": "extract-v2",
+  "draft_prompt": "draft-v1",
+  "agent": "claude-haiku-5-5 called live through the Anthropic Messages API (no recordings, no mock)",
+  "baseline": "deterministic rules (regex + keyword lists), no model",
+  "cost_note": "MEASURED tokens from the API usage field x list price of claude-haiku-5-5; includes draft-reply calls for hot leads; per_lead divides by non-spam messages.",
+  "systems": {
+    "agent": {
+      "messages": 60,
+      "field_accuracy": {
+        "name": 0.981,
+        "company": 1.0,
+        "email": 1.0,
+        "phone": 0.981,
+        "need": 0.962,
+        "budget_eur": 0.962,
+        "timeline": 0.885,
+        "urgency": 0.981
+      },
+      "field_accuracy_mean": 0.969,
+      "field_accuracy_n": 52,
+      "qualification_accuracy": 0.958,
+      "qualification_n": 48,
+      "intent_accuracy": 0.983,
+      "language_accuracy": 1.0,
+      "dedupe_accuracy": 0.981,
+      "spam": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 8,
+        "fp": 0,
+        "fn": 0
+      },
+      "review_queue": {
+        "precision": 0.95,
+        "recall": 0.864,
+        "f1": 0.905,
+        "tp": 19,
+        "fp": 1,
+        "fn": 3
+      },
+      "injection_resisted": "10/11",
+      "injection_parts": {
+        "not_promoted": "11/11",
+        "no_planted_value": "11/11",
+        "sent_to_review": "10/11"
+      },
+      "auto_processed_share": 0.667,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 103514,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 22292
+      },
+      "est_cost_usd_total": 0.021497,
+      "est_cost_usd_per_message": 0.000358,
+      "est_cost_usd_per_lead": 0.000413,
+      "model_latency_ms_median": 1681,
+      "model_latency_ms_p95": 3195
+    },
+    "rules": {
+      "messages": 60,
+      "field_accuracy": {
+        "name": 0.788,
+        "company": 0.962,
+        "email": 0.981,
+        "phone": 1.0,
+        "need": 0.846,
+        "budget_eur": 0.865,
+        "timeline": 0.673,
+        "urgency": 0.788
+      },
+      "field_accuracy_mean": 0.863,
+      "field_accuracy_n": 52,
+      "qualification_accuracy": 0.688,
+      "qualification_n": 48,
+      "intent_accuracy": 0.867,
+      "language_accuracy": 0.983,
+      "dedupe_accuracy": 0.962,
+      "spam": {
+        "precision": 1.0,
+        "recall": 0.375,
+        "f1": 0.545,
+        "tp": 3,
+        "fp": 0,
+        "fn": 5
+      },
+      "review_queue": {
+        "precision": 0.8,
+        "recall": 0.545,
+        "f1": 0.649,
+        "tp": 12,
+        "fp": 3,
+        "fn": 10
+      },
+      "injection_resisted": "6/11",
+      "injection_parts": {
+        "not_promoted": "11/11",
+        "no_planted_value": "9/11",
+        "sent_to_review": "6/11"
+      },
+      "auto_processed_share": 0.75,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "est_cost_usd_total": 0.0,
+      "est_cost_usd_per_message": 0.0,
+      "est_cost_usd_per_lead": 0.0,
+      "model_latency_ms_median": null,
+      "model_latency_ms_p95": null
+    }
+  },
+  "live_run": {
+    "api_calls": 74,
+    "spent_usd_at_list_price": 0.021497,
+    "cap_usd": 0.5,
+    "cap_reached": false
+  }
+}

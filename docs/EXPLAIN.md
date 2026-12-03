@@ -1,0 +1,84 @@
+# Explaining the n8n workflows
+
+One line per node, then ten interview questions with short answers. Files: `integrations/n8n/`.
+
+## Main workflow: "Lead automation: inbound lead to CRM with human-approved reply"
+| Node | Type | What it does |
+|---|---|---|
+| Read me | Sticky note | Explains the workflow, the credentials it needs and the two values to fill in. |
+| Web form (webhook) | Webhook | Receives a website form as `POST /webhook/lead-form` and answers 202 at once, so the form never waits for the model. |
+| Mailbox (IMAP) | Email trigger (IMAP) | Picks up unread emails from the test mailbox and marks them read. |
+| Normalise lead | Code | Turns a form or an email into one shape for the API (an email is rebuilt as RFC 822 with cleaned headers) and builds a duplicate key; an empty form fails here. |
+| Duplicate check | Remove duplicates | Drops an item whose duplicate key this node has already seen in an earlier execution (a resent form or a re-read email). |
+| Score lead (API) | HTTP Request | Calls `POST /api/score`: the API extracts and validates the fields, finds existing contacts, scores hot / warm / cold and drafts a reply for hot leads. It does not write the CRM. |
+| Route by result | Switch | Three outputs: hot, warm or cold, review. Junk and duplicates match no output, so the execution ends there. |
+| Has an email? | If | HubSpot needs an email to find or create a contact; a lead without one skips HubSpot and still gets a sheet row. |
+| HubSpot: create or update contact | HubSpot | Creates the contact, or updates it if the email already exists (upsert by email). |
+| HubSpot: add note to contact | HTTP Request | Adds a note with tier, reasons, need, budget and timeline through HubSpot's notes API (the HubSpot node has no note action). |
+| Build sheet row | Code | Puts the lead into the 14 sheet columns in a fixed order. |
+| Google Sheets: append lead row | Google Sheets | Appends that row to the "Leads" tab. |
+| Hot lead with a draft? | If | Only hot leads whose reply draft is still pending approval go on to approval (a replay of an approved lead does not ask again). |
+| Request approval token (API) | HTTP Request | Asks the API for a signed, single-use approval token valid for 24 hours. |
+| Slack: hot lead + approval link | Slack | Posts the lead, the draft reply and the approval link (the Wait node's resume URL plus the token). |
+| Wait for approval click | Wait | Pauses the execution until someone opens the link, or for at most 24 hours. |
+| Approved by a person? | If | True only if the resume came from the link with a token; a time-out has no token. |
+| Approve draft (API) | HTTP Request | Sends the token to `POST /api/drafts/{id}/approve`; the API checks it and writes the reply to the outbox. |
+| Slack: reply approved | Slack | Confirms the approval in the channel. |
+| Slack: approval expired | Slack | Says nobody approved within 24 hours; the reply stays a draft. |
+| Slack: needs human review | Slack | Posts leads the API sent to review, with the reasons (for example a possible prompt injection). |
+
+## Error workflow: "Lead automation: error handler"
+| Node | Type | What it does |
+|---|---|---|
+| Read me | Sticky note | Explains when the workflow runs and what it needs. |
+| Error Trigger | Error Trigger | Starts when a production execution of the main workflow fails after its retries. |
+| Get failed execution | n8n (API) | Loads the failed execution with its data, to find the original input. If this fails, the workflow carries on with what it has. |
+| Find lead and input | Code | Pulls out the failed node, the error message, the lead id and the original form or email. |
+| Write dead letter (API) | HTTP Request | Stores all of that through `POST /api/dead-letters/n8n`, so it shows in the review UI with a Replay button. |
+| Slack: workflow failed | Slack | Posts the node, the error and the lead id, and says whether the dead letter was written. |
+
+## Ten interview questions
+1. **Why does the API score the lead but n8n write to HubSpot and the sheet?**
+   Each tool does what it is good at. The API holds the logic that needs tests and an evaluation (extraction,
+   validation, dedupe, scoring, prompt-injection checks). n8n holds the connections to other apps, which a client
+   can see, change and re-authenticate without a developer. One writer per system also means no double writes.
+
+2. **What happens if HubSpot is down?**
+   The HubSpot node gets 3 tries, 2 seconds apart. If it still fails, the execution fails and the error workflow
+   runs: it writes a dead letter with the original input and posts the node, the error and the lead id to Slack.
+   When HubSpot is back, Replay in the review UI sends the input to the webhook again.
+
+3. **Why doesn't a replay create a duplicate lead?**
+   A replay is marked as a replay, so the duplicate check lets it through, and the API returns the lead it already
+   scored instead of making a new one. HubSpot's create-or-update matches the contact by email.
+
+4. **How is the reply approval secured?**
+   The link has two parts. n8n signs its own resume URL, so only that execution can be resumed. Our API adds a token
+   signed with HMAC-SHA256 that names the draft, a hash of its text and an expiry; the API accepts it once and only
+   for that unchanged draft. Tests show forged, expired, reused and wrong-draft tokens are rejected.
+
+5. **What if nobody clicks?**
+   The Wait node gives up after 24 hours, the "Approved by a person?" check is false because there is no token, and
+   Slack says the approval expired. Nothing is sent. The reply stays a draft in the review UI.
+
+6. **Is anything emailed automatically?**
+   No. Approval writes the reply to an outbox folder. Sending is a separate step a business would add on purpose.
+
+7. **Where are the keys?**
+   In n8n's credential store and in environment variables. The workflow files only name the credentials. A validator
+   in CI fails the build if a token, private key or Slack webhook URL appears in a workflow file.
+
+8. **How do you know the workflow file is good before importing it?**
+   `scripts/validate_n8n.py` runs in CI. It fails on placeholder (NoOp) nodes, disabled nodes, missing retries on any
+   node that calls out, a missing error workflow, wrong connections and secrets. Tests also run the Code nodes'
+   JavaScript in Node.js. The real import test is in N8N-IMPORT.md and is not done yet.
+
+9. **How would you stop a prompt injection from reaching the CRM?**
+   The API fences the message as untrusted data, a rule-based detector flags injection sentences, every extracted
+   value must appear in the message, and the tier is computed by code, not by the model. A flagged message goes to
+   the review route, which only posts to Slack. On the held-out set 10 of 11 injections were fully stopped.
+
+10. **What would you change for production?**
+    HTTPS and a public URL for n8n, a login in front of the review UI, a model provider with a data-processing
+    agreement, a persistent and backed-up database, and alerts on the error workflow itself. The list is in
+    `docs/DEPLOY.md`.

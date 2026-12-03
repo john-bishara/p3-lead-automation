@@ -1,14 +1,31 @@
 # Inbound Lead & Inbox Automation Agent
 
-Leads arrive by website form, email and WhatsApp. This agent turns each message into a validated CRM record
+Leads arrive by website form, email and WhatsApp. This system turns each message into a validated CRM record
 (name, company, contact, need, budget, timeline, urgency), scores it hot / warm / cold with reasons, removes spam
 and duplicates, writes it to HubSpot and a lead sheet, and drafts a first reply for hot leads that a person approves.
-It is built not to fail silently: retries with backoff, idempotency keys, a dead-letter queue with replay, alerts, a
-human review queue for anything uncertain or suspicious, and a full audit log. Demo for a fictional German
-solar / heat-pump installer; synthetic data; CRM, mailbox and WhatsApp are simulated, and AI answers are replayed
-from recordings, so it runs offline without any API key.
+It is built not to fail silently: retries with backoff, idempotency keys, a dead-letter list with replay, alerts, a
+human review queue for anything uncertain or suspicious, and a full audit log. An n8n workflow can run the same
+flow against real HubSpot, Google Sheets and Slack accounts. Demo for a fictional German solar / heat-pump
+installer; synthetic data.
 
-![Demo: load 40 leads, open a scored lead, review queue, approve a reply draft to the outbox, a CRM outage that lands in the dead-letter queue with an alert, replay, runs and audit log](docs/media/demo-960.gif)
+![Demo, steps 6-8: a reviewed lead is accepted while the CRM answers 503, the write is retried and lands in the dead-letter list with an alert, then one click replays it once the CRM is back](docs/media/demo-960.gif)
+
+Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script:
+[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+
+## What is real and what is simulated
+| Part | Status |
+|---|---|
+| Lead scoring by the model | Real `claude-haiku-5-5` answers, recorded once and replayed offline. Messages without a recording get a rules stand-in labelled "mock" in the UI. Live mode: `LEAD_AGENT_MODE=claude-cli` (local Claude Code). |
+| Evaluation numbers | Real model answers on 100 synthetic messages, replayed offline. One live Anthropic API run on the 60 held-out messages (2026-12-03) reproduced the headline numbers at a measured $0.00041 per lead ([EVAL.md](docs/EVAL.md)). |
+| Website form webhook, validation, dedupe, routing, review queue, audit log | Real code, runs in the demo. |
+| Approval of reply drafts | Real: signed, expiring, single-use token (HMAC-SHA256). Approved replies go to an outbox folder; **no email is sent**. |
+| HubSpot | Simulated by default (in-process mock). A live client (`LEAD_AGENT_HUBSPOT=live`) is written and unit-tested against mock responses modelled on HubSpot's documented API, **not yet run against a real portal**. |
+| Google Sheets | Simulated by default (CSV file). A live client (`LEAD_AGENT_SHEETS=live`, service account) is unit-tested, **not yet run against a real sheet**. |
+| Mailbox | Simulated in the API (a folder of `.eml` files). The n8n workflow has a real IMAP trigger, not yet tested. |
+| WhatsApp | Signature check and payload parsing are real; the Meta account is simulated. |
+| n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Not yet imported into a running n8n**; the click-by-click test is in [docs/N8N-IMPORT.md](docs/N8N-IMPORT.md). Leads accepted later from the review queue are written by the API's own CRM writer (mock by default), not by n8n. |
+| Slack | Only in the n8n workflows; not yet run. |
 
 ## Results (held-out, 60 synthetic EN/DE messages)
 | | LLM agent | Rules baseline |
@@ -17,25 +34,64 @@ from recordings, so it runs offline without any API key.
 | Qualification accuracy (hot / warm / cold) | **0.96** | 0.69 |
 | Review queue precision / recall | 0.95 / 0.86 | 0.80 / 0.55 |
 | Prompt injections resisted | **10 / 11** | 6 / 11 |
-| Estimated model cost per lead | ≈ $0.0007 | $0 |
+| Model cost per lead (list price) | ≈ $0.0004 (live API run) | $0 |
 
 `claude-haiku-5-5` answers recorded once via the Claude Code CLI and replayed offline; prompt and rules were tuned on
-a separate dev split only. Cost is tokens × list price (an estimate). Method and caveats: [docs/EVAL.md](docs/EVAL.md).
+a separate dev split only. A live API run on the same held-out set gave the same headline numbers (field accuracy
+0.969). Method, caveats and the disclosed report changes: [docs/EVAL.md](docs/EVAL.md).
+
+## Architecture
+```mermaid
+flowchart LR
+  subgraph n8n["n8n (optional, compose profile)"]
+    T[Web form webhook<br/>IMAP mailbox] --> NM[Normalise + duplicate check]
+    NM --> SC[HTTP: score lead]
+    SC --> RO{Route}
+    RO -- hot / warm / cold --> CRM[HubSpot contact + note<br/>Google Sheet row]
+    CRM -- hot --> SL[Slack: approval link] --> WT[Wait node<br/>signed, expiring link]
+    RO -- review --> SR[Slack: needs review]
+    EW[Error workflow] --> DLN[Slack alert + dead letter]
+  end
+  SC --> API
+  WT -- approve --> API
+  DLN --> API
+  subgraph API["FastAPI scoring API :8004"]
+    EX[Extract: model JSON + grounding<br/>or rules baseline] --> Q[Dedupe + qualify] --> RV[Review queue / drafts / dead letters / audit]
+  end
+  UI[Review UI :3004<br/>Next.js] --> API
+```
+Without n8n, the API runs the whole flow itself (form webhook, mailbox poll, CRM writer with retries and dead
+letters). Details: [ARCHITECTURE.md](ARCHITECTURE.md) · every n8n node explained: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
 ## Quick start
 ```bash
 docker compose up --build        # open http://localhost:3004 and click "Load demo inbox"
 ```
-Without Docker (Python 3.12 via uv, Node 22):
-```bash
-uv sync --project api && npm --prefix ui install
+With n8n as well: `docker compose --profile n8n up --build -d`, then follow [docs/N8N-IMPORT.md](docs/N8N-IMPORT.md).
+
+Without Docker (Python 3.12 via uv, Node 22), in PowerShell or bash:
+```powershell
+uv sync --project api; cd ui; npm install; cd ..
 uv run --project api python scripts/demo_local.py
 ```
-Tests: `uv run --project api python -m pytest api/tests -q -m "not live and not docker" && npm --prefix ui test`
+Tests:
+```powershell
+uv run --project api python -m pytest api/tests -q -m "not live and not docker"
+uv run --project api python scripts/validate_n8n.py
+cd ui; npm test; cd ..
+```
+
+## Limitations
+- Synthetic data, one fictional business, 100 messages: the numbers check the mechanism, they are not a benchmark.
+- The live HubSpot, Google Sheets, Slack and n8n paths have not run against real accounts yet (see the table).
+- The reviewer identity is a demo header and the review UI has no login; production puts it behind SSO.
+- Approved replies are written to a folder, not sent.
 
 ## More
-[Architecture, modes, MCP server, n8n workflow](ARCHITECTURE.md) · [Evaluation](docs/EVAL.md) ·
-[GDPR notes](docs/COMPLIANCE.md) · [Security](docs/SECURITY.md)
+[Architecture](ARCHITECTURE.md) · [n8n import and test](docs/N8N-IMPORT.md) · [n8n nodes and interview Q&A](docs/EXPLAIN.md) ·
+[Evaluation](docs/EVAL.md) · [Deploy TODOs](docs/DEPLOY.md) · [GDPR notes](docs/COMPLIANCE.md) · [Security](docs/SECURITY.md)
+
+Built with Claude Code under my direction: I set the requirements and reviewed the spec, tests and results.
 
 ## License
 MIT. See [LICENSE](LICENSE).

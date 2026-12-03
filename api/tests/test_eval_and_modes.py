@@ -31,6 +31,15 @@ def test_committed_report_matches_a_fresh_offline_run(split: str) -> None:
             assert fresh["systems"][system][key] == committed["systems"][system][key], (system, key)
 
 
+@pytest.mark.parametrize("split", ["dev", "heldout", "heldout-live-api"])
+def test_reported_tokens_reproduce_the_reported_cost(split: str) -> None:
+    """One cost method: the token totals (extraction AND reply-draft calls) x list price = the dollar total."""
+    from lead_agent.cost import estimate_usd
+
+    agent = json.loads((REPORTS / f"{split}.json").read_text(encoding="utf-8"))["systems"]["agent"]
+    assert round(estimate_usd(agent["tokens"]), 5) == round(agent["est_cost_usd_total"], 5)
+
+
 def test_eval_is_strict_a_missing_recording_is_a_counted_failure(tmp_path: Path) -> None:
     fixtures = tmp_path / "fixtures"
     shutil.copytree(PROJECT_ROOT / "fixtures" / "dataset", fixtures / "dataset")

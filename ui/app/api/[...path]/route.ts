@@ -1,7 +1,7 @@
 // Server-side proxy: /api/* on the UI -> the FastAPI backend. The target host comes from API_URL (never from the
 // request); paths are restricted to a safe character set; state-changing requests must be same-origin JSON.
 import { NextRequest, NextResponse } from "next/server";
-import { ALLOWED_HOSTS, FORWARDED_HEADERS, isSafePath, postRefusal } from "@/lib/proxy-guard";
+import { ALLOWED_HOSTS, FORWARDED_HEADERS, isSafePath, postRefusal, reviewerAuthHeader } from "@/lib/proxy-guard";
 
 function apiBase(): string {
   return process.env.API_URL ?? "http://127.0.0.1:8004";
@@ -29,6 +29,9 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     const v = req.headers.get(h);
     if (v) headers.set(h, v.slice(0, 60));
   }
+  // Approval tokens need the reviewer key. It lives in the UI server's environment, never in the browser.
+  const auth = reviewerAuthHeader(joined, req.method, process.env.LEAD_AGENT_REVIEWER_KEY ?? "demo-reviewer-key-change-me");
+  if (auth) headers.set("authorization", auth);
   const init: RequestInit = { method: req.method, headers, cache: "no-store", redirect: "manual" };
   if (req.method === "POST") init.body = await req.text();
   const query = req.nextUrl.search;

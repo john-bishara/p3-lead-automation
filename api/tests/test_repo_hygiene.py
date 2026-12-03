@@ -1,4 +1,4 @@
-"""Tracked files: synthetic data only, no secrets, no local paths; n8n export and compose stay consistent."""
+"""Tracked files: synthetic data only, no secrets, no local paths; compose ports stay consistent."""
 
 from __future__ import annotations
 
@@ -51,24 +51,16 @@ def test_recordings_keep_only_answer_usage_and_hash() -> None:
             assert task in ("extract", "draft") and set(rec) <= allowed, f.name
 
 
-def test_n8n_workflow_never_sends_without_approval() -> None:
-    wf = json.loads((PROJECT_ROOT / "integrations" / "n8n" / "lead_automation.workflow.json").read_text(encoding="utf-8"))
-    nodes = {n["name"]: n for n in wf["nodes"]}
-    senders = [n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.emailSend"]
-    assert senders and all(n.get("disabled") for n in senders)
-    # the only path into the send node is the "approved" branch of the approval check
-    into_send = [(src, i) for src, c in wf["connections"].items() for i, branch in enumerate(c["main"])
-                 for edge in branch if nodes[edge["node"]]["type"] == "n8n-nodes-base.emailSend"]
-    assert into_send == [("Approved by a person?", 0)]
-    for n in wf["nodes"]:
-        url = str(n.get("parameters", {}).get("url", ""))
-        assert not url or url.lstrip("=").startswith("http://api:8004/")
-    for src in wf["connections"]:
-        assert src in nodes
-
-
 def test_ports_do_not_collide_with_sibling_projects() -> None:
     compose = (PROJECT_ROOT / "compose.yaml").read_text(encoding="utf-8")
     assert "127.0.0.1:8004:8004" in compose and "127.0.0.1:3004:3004" in compose
     pkg = json.loads((PROJECT_ROOT / "ui" / "package.json").read_text(encoding="utf-8"))
     assert "-p 3004" in pkg["scripts"]["dev"]
+
+
+def test_n8n_is_an_optional_pinned_localhost_only_compose_profile() -> None:
+    compose = (PROJECT_ROOT / "compose.yaml").read_text(encoding="utf-8")
+    n8n = compose[compose.index("\n  n8n:"):]
+    assert 'profiles: ["n8n"]' in n8n and "image: docker.n8n.io/n8nio/n8n:3.4.3" in n8n
+    assert '"127.0.0.1:5678:5678"' in n8n and "./integrations/n8n:/import:ro" in n8n
+    assert "LEAD_AGENT_REVIEWER_KEY" in compose[: compose.index("\n  n8n:")]

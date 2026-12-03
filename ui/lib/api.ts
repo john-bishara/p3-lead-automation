@@ -127,9 +127,10 @@ export const api = {
   setOutage: (on: boolean) => post<{ hubspot_outage: boolean }>("demo/crm-outage", { on }),
   resolve: (id: string, action: "accept" | "junk" | "dismiss", fields?: Partial<Fields>) =>
     post<{ crm?: string; tier?: string }>(`review/${id}/resolve`, { action, fields }),
-  // The approval token is requested by this click (X-Human-Click) and used once, right away.
+  // The approve click asks the UI server for a signed, single-use token (the server adds the reviewer key),
+  // then uses it once, right away.
   approveDraft: async (id: string) => {
-    const { token } = await post<{ token: string }>(`drafts/${id}/approval-token`, {}, { "x-human-click": "1" });
+    const { token } = await post<{ token: string }>(`drafts/${id}/approval-token`, {});
     return post<{ outbox_file: string; sent: boolean }>(`drafts/${id}/approve`, { token });
   },
   rejectDraft: (id: string) => post<{ rejected: boolean }>(`drafts/${id}/reject`),

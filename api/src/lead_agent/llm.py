@@ -1,4 +1,4 @@
-"""Model clients. No API keys and no SDK: two modes only.
+"""Model clients. Three modes:
 
 - offline (default; tests, CI, Docker): replays answers recorded from the real model
   (fixtures/llm_recordings/claude_cli/<split>/<key>.json). For a message without a recording, the demo uses a
@@ -6,6 +6,8 @@
   (the evaluation), where a missing recording is an empty answer and the message fails closed to human review.
 - claude-cli: one non-interactive `claude -p --output-format json` call per request on the developer's own
   Claude Code subscription (local only; no tools, no MCP, no settings, no session files).
+- anthropic-api: direct Messages API calls with the official SDK, used only for the live cost-measured evaluation
+  (scripts/live_eval_api.py); never the default, never in CI.
 
 Every answer carries its source, token usage and latency. Any failure returns an empty answer (fails closed).
 The request log stores a prompt HASH and sizes only, never the message text (data minimisation)."""
@@ -132,6 +134,62 @@ class ClaudeCodeCLILLM:
         model = next(iter(data.get("modelUsage") or {}), self._model)
         return Answer(str(data.get("result", "")), f"model: claude-code-cli ({model})",
                       _usage_from_envelope(data), int(data.get("duration_ms") or 0))
+
+
+class AnthropicAPILLM:
+    """anthropic-api mode: one direct Messages API call per request (official `anthropic` SDK, optional dependency
+    group `live`; key from ANTHROPIC_API_KEY or an `ant auth login` profile, never from a file in this repo).
+    Used for the one live, cost-measured evaluation run. Token counts come from the API's own `usage` field.
+    Guard rails: a hard dollar cap across all calls (estimated at list price as each answer arrives); any refusal,
+    error or cap hit returns an empty answer, so the message fails closed to human review."""
+
+    mode = "anthropic-api"
+
+    def __init__(self, model: str, max_usd: float, timeout_s: float = 60, log_path: Path | None = None,
+                 client: Any = None) -> None:
+        if client is None:
+            # Optional, not a project dependency: run with `uv run --project api --with anthropic ...`; CI has no
+            # anthropic installed, so mypy may not find it there.
+            import anthropic  # type: ignore[import-not-found,unused-ignore]
+
+            client = anthropic.Anthropic(timeout=timeout_s, max_retries=2)
+        self._client = client
+        self._model = model
+        self.max_usd = max_usd
+        self.spent_usd = 0.0
+        self.calls = 0
+        self._lock = threading.Lock()
+        self._log = RequestLog(log_path)
+
+    def complete(self, task: str, key: str, prompt: str) -> Answer:
+        answer = self._call(prompt)
+        self._log.log(task, key, self.mode, prompt, answer)
+        return answer
+
+    def _call(self, prompt: str) -> Answer:
+        with self._lock:
+            if self.spent_usd >= self.max_usd:
+                return Answer("", f"none: cost cap of ${self.max_usd:.2f} reached, call not made")
+            self.calls += 1
+        system, user = split_prompt(prompt)
+        started = datetime.now(UTC)
+        try:
+            resp = self._client.messages.create(model=self._model, max_tokens=4000, system=system,
+                                                messages=[{"role": "user", "content": user}])
+        except Exception as exc:  # any SDK/network error fails closed; the type is kept, never the payload
+            return Answer("", f"none: API call failed ({type(exc).__name__})")
+        latency = int((datetime.now(UTC) - started).total_seconds() * 1000)
+        u = resp.usage
+        usage = {"input_tokens": int(u.input_tokens or 0),
+                 "cache_creation_input_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0),
+                 "cache_read_input_tokens": int(getattr(u, "cache_read_input_tokens", 0) or 0),
+                 "output_tokens": int(u.output_tokens or 0)}
+        with self._lock:
+            self.spent_usd += estimate_usd(usage)
+        if resp.stop_reason == "refusal":
+            return Answer("", "none: model refused", usage, latency)
+        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        return Answer(text, f"model: anthropic-api ({resp.model})", usage, latency)
 
 
 class RecordedLLM:
