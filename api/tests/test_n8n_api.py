@@ -197,17 +197,24 @@ def test_a_pipeline_failure_dead_letter_can_be_replayed(client: Any, rt: Runtime
             raise RuntimeError("simulated crash")
         return real_run(*a, **kw)
 
+    sent: list[dict[str, Any]] = []
+    rt.n8n_replay.url = "http://n8n:5678/webhook/lead-form"
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(
+        lambda req: (sent.append(json.loads(req.content)), httpx.Response(200))[1]))
     monkeypatch.setattr(rt.pipeline, "_run", flaky)
     assert score(client, rt, {"channel": "form", "form": HOT_FORM}).status_code == 500
     dl = client.get("/api/dead-letters").json()[0]
     assert dl["target"] == "pipeline" and dl["status"] == "open"
     r = client.post(f"/api/dead-letters/{dl['id']}/replay", json={})
     assert r.status_code == 200, r.text
-    assert r.json()["ok"] is True and r.json()["target"] == "pipeline"
+    assert r.json()["ok"] is True and r.json()["target"] == "pipeline" and r.json()["handed_to_n8n"] is True
     leads = client.get("/api/leads").json()
     assert len(leads) == 1 and leads[0]["tier"] == "hot"
-    assert rt.hubspot is not None and rt.hubspot.contacts == {}  # it came in through n8n: n8n still owns the writes
-    assert client.get("/api/dead-letters").json()[0]["status"] == "replayed"
+    # it came in through n8n, so the API does not write it: it hands the original input back to n8n
+    assert rt.hubspot is not None and rt.hubspot.contacts == {}
+    assert sent == [{"channel": "form", "form": HOT_FORM, "replay": True}]
+    rows = client.get("/api/dead-letters").json()
+    assert [d["status"] for d in rows] == ["replayed"]  # the delivered hand-off leaves no dead letter behind
     again = client.post(f"/api/dead-letters/{dl['id']}/replay", json={}).json()
     assert again["ok"] is True and len(client.get("/api/leads").json()) == 1
 
@@ -242,7 +249,8 @@ def test_a_lead_accepted_in_review_goes_back_through_n8n_not_the_api_writer(clie
     item = client.get("/api/review").json()[0]
     out = client.post(f"/api/review/{item['id']}/resolve",
                       json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
-    assert out["crm"] == {"written_by": "n8n", "handed_off": True}
+    assert out["crm"]["written_by"] == "n8n" and out["crm"]["handed_off"] is True
+    assert client.get("/api/dead-letters").json() == []  # delivered: no dead letter left
     assert rt.hubspot is not None and rt.hubspot.contacts == {}  # the API did not write it
     assert sent == [{"channel": "form", "form": NO_CONTACT, "replay": True}]
     # what n8n then sends to /api/score: the same lead, now routed by its tier with the corrected email
@@ -262,9 +270,14 @@ def test_a_failed_review_hand_off_to_n8n_becomes_a_replayable_dead_letter(client
     item = client.get("/api/review").json()[0]
     out = client.post(f"/api/review/{item['id']}/resolve",
                       json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
-    assert out["crm"]["handed_off"] is False
+    assert out["crm"]["handed_off"] is False and out["crm"]["attempts"] == 3  # retried with backoff
     dl = client.get("/api/dead-letters").json()[0]
     assert dl["target"] == "n8n: review hand-off" and dl["payload"]["replay"] is True and dl["status"] == "open"
+    assert "unreachable" in dl["error"]
+    # n8n is back: the dead letter is replayed to it once
+    rt.n8n_replay.client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200)))
+    assert client.post(f"/api/dead-letters/{dl['id']}/replay", json={}).json()["ok"] is True
+    assert client.get("/api/dead-letters").json()[0]["status"] == "replayed"
 
 
 def test_a_lead_from_the_api_path_is_still_written_by_the_api_after_review(client: Any, rt: Runtime) -> None:
@@ -273,3 +286,72 @@ def test_a_lead_from_the_api_path_is_still_written_by_the_api_after_review(clien
     out = client.post(f"/api/review/{item['id']}/resolve",
                       json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}}).json()
     assert "written_by" not in out["crm"] and rt.hubspot is not None and rt.hubspot.contacts
+
+
+def test_a_pipeline_replay_of_an_n8n_lead_with_n8n_down_leaves_an_n8n_dead_letter(client: Any, rt: Runtime,
+                                                                                   monkeypatch: Any) -> None:
+    real_run, calls = rt.pipeline._run, {"n": 0}
+
+    def flaky(*a: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("simulated crash")
+        return real_run(*a, **kw)
+
+    monkeypatch.setattr(rt.pipeline, "_run", flaky)
+    score(client, rt, {"channel": "form", "form": HOT_FORM})
+    dl_id = client.get("/api/dead-letters").json()[0]["id"]  # n8n's replay URL is not set: the hand-off fails
+    r = client.post(f"/api/dead-letters/{dl_id}/replay", json={}).json()
+    assert r["ok"] is False and "n8n" in r["error"]
+    targets = {d["target"]: d["status"] for d in client.get("/api/dead-letters").json()}
+    assert targets == {"pipeline": "replayed", "n8n: pipeline replay": "open"}
+
+
+def test_who_writes_a_lead_survives_the_retention_purge(client: Any, rt: Runtime) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    score(client, rt, {"channel": "form", "form": NO_CONTACT})
+    message_id = client.get("/api/leads").json()[0]["message_id"]
+    assert rt.store.purge_older_than(0, now=datetime.now(UTC) + timedelta(days=1)) == 1
+    assert rt.pipeline.crm_writer_of(message_id) == "n8n"
+    item = client.get("/api/review").json()[0]
+    r = client.post(f"/api/review/{item['id']}/resolve",
+                    json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}})
+    # n8n writes this lead, but its input is gone: refuse instead of letting the API write it
+    assert r.status_code == 409 and "retention" in r.json()["detail"]
+    assert rt.hubspot is not None and rt.hubspot.contacts == {}
+
+
+def test_a_lead_whose_writer_is_unknown_is_not_written_by_the_api(client: Any, rt: Runtime) -> None:
+    score(client, rt, {"channel": "form", "form": NO_CONTACT})
+    message_id = client.get("/api/leads").json()[0]["message_id"]
+    rt.store.update("messages", "id", message_id, meta={})  # stored before the writer was recorded
+    item = client.get("/api/review").json()[0]
+    r = client.post(f"/api/review/{item['id']}/resolve",
+                    json={"action": "accept", "fields": {"email": "eva.ohnekontakt@example.com"}})
+    assert r.status_code == 409 and rt.hubspot is not None and rt.hubspot.contacts == {}
+
+
+def test_a_dead_letter_being_replayed_cannot_be_replayed_again(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    monkeypatch.setattr(rt.pipeline, "_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("crash")))
+    score(client, rt, {"channel": "form", "form": HOT_FORM})
+    dl_id = client.get("/api/dead-letters").json()[0]["id"]
+    rt.store.update("dead_letters", "id", dl_id, status="replaying")  # a first click is still running
+    r = client.post(f"/api/dead-letters/{dl_id}/replay", json={})
+    assert r.status_code == 409 and "already being replayed" in r.json()["detail"]
+
+
+def test_a_successful_retry_closes_the_pipeline_dead_letter(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    real_run, calls = rt.pipeline._run, {"n": 0}
+
+    def flaky(*a: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("simulated crash")
+        return real_run(*a, **kw)
+
+    monkeypatch.setattr(rt.pipeline, "_run", flaky)
+    body = {"channel": "form", "form": HOT_FORM, "request_id": "exec-8:0"}
+    assert score(client, rt, body).status_code == 500
+    assert score(client, rt, {**body, "request_id": "exec-9:0"}).status_code == 200  # n8n's next try
+    assert [d["status"] for d in client.get("/api/dead-letters").json()] == ["replayed"]
