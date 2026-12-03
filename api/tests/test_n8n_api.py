@@ -168,3 +168,17 @@ def test_a_dead_letter_replay_in_a_new_execution_returns_the_original_lead(clien
     replay = score(client, rt, {"channel": "form", "form": form, "replay": True, "request_id": "exec-11:0"}).json()
     assert replay["lead_id"] == first["lead_id"] and replay["route"] == "hot"
     assert len(client.get("/api/leads").json()) == 1
+
+
+GOOGLE_ALERT = ("From: Google <no-reply@accounts.provider.example>\nTo: leads.test@example.com\nSubject: Security alert\n"
+                "Message-ID: <alert-1@accounts.provider.example>\nDate: Thu, 03 Dec 2026 13:00:00 +0100\n\n"
+                "A new sign-in on Windows. If this was you, you don't need to do anything. Budget 25.000 EUR.\n")
+
+
+def test_mail_from_an_automated_sender_is_junk_without_a_model_call(client: Any, rt: Runtime, monkeypatch: Any) -> None:
+    """Found in the n8n import test: Google's own no-reply mails in a fresh inbox became a warm and a cold lead."""
+    called: list[str] = []
+    monkeypatch.setattr("lead_agent.pipeline.model_extract", lambda *a, **k: called.append("model") or None)
+    body = score(client, rt, {"channel": "email", "raw_email": GOOGLE_ALERT}).json()
+    assert body["route"] == "junk" and body["draft"] is None and called == []
+    assert client.get("/api/leads").json()[0]["intent"] == "spam"
