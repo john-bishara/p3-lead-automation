@@ -143,3 +143,16 @@ An independent code review of the two changes above found gaps. They are fixed:
   click cannot score a message twice.
 - **When n8n's own retry of "Score lead" works after a crash**, the pipeline dead letter from the crash is closed.
 
+### The review gate that never fired
+**What was wrong.** A lead went to review when the model said it was less than 60% sure. The model never said that:
+in 100 recorded answers its lowest confidence was exactly 0.6. So the "safety check" never did anything.
+
+**What it does now.** The gate is gone (no number changed, which proves it never fired). In its place the rules
+baseline scores every lead the model scored. If the two give different tiers, the lead shows "rules baseline
+disagrees on the tier". It does not send the lead to review, and the reason is measured: on the dev set the model
+made no tier mistake, so the flag would only have added work. On the held-out set the flag caught 1 of the model's 2
+tier mistakes and also flagged 10 correct leads. The full table is in docs/EVAL.md.
+
+**What to say in an interview.** Self-reported model confidence is not calibrated; check a gate against data
+before you trust it. The signal was chosen on dev and only then measured on held-out.
+

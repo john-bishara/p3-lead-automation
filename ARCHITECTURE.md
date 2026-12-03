@@ -18,7 +18,7 @@ flowchart LR
   D[Dedupe<br/>email, phone, name+company] --> Q[Qualify<br/>hot / warm / cold + reasons]
   Q --> RT{Route}
   RT -- spam --> J[Junk]
-  RT -- injection, no contact, other language,<br/>not a sale, invalid model output,<br/>low confidence, ambiguous match --> HR[Human review queue]
+  RT -- injection, no contact, other language,<br/>not a sale, invalid model output,<br/>ambiguous match --> HR[Human review queue]
   RT -- clean --> CRM[CRM writer<br/>retry + backoff, idempotency ledger]
   CRM --> HS[HubSpot adapter<br/>mock or live private-app token]
   CRM --> SH[Sheet adapter<br/>CSV or live Google Sheets]

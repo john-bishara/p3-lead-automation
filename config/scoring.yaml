@@ -6,5 +6,5 @@
 hot_budget_eur: 10000
 cold_budget_eur: 3000
 hot_timelines: [asap, 1_3_months]
-# A model extraction below this self-reported confidence goes to the human review queue.
-review_confidence_below: 0.6
+# There is no confidence threshold: the model's self-reported confidence never fell below 0.6 in 100 recorded answers,
+# so a gate on it never fired. Instead the rules baseline cross-checks the tier (see docs/EVAL.md).

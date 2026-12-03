@@ -155,6 +155,20 @@ def score(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dic
     }
 
 
+def cross_check(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dict[str, Any]]
+                ) -> dict[str, Any]:
+    """How useful is "the rules baseline gives another tier" as a warning on leads the agent processed on its own?
+    tier_errors_flagged / tier_errors = how many of the agent's tier mistakes carry the flag (recall);
+    flagged - tier_errors_flagged = false alarms."""
+    auto = [(item, res) for item, res in results
+            if res.status not in ("review", "junk", "failed", "duplicate") and res.tier is not None]
+    flagged = [(i, r) for i, r in auto if r.rules_tier != r.tier]
+    wrong = [(i, r) for i, r in auto if labels[i["id"]]["qualification"] not in (None, r.tier)]
+    wrong_flagged = [(i, r) for i, r in wrong if r.rules_tier != r.tier]
+    return {"auto_leads": len(auto), "flagged": len(flagged), "tier_errors": len(wrong),
+            "tier_errors_flagged": len(wrong_flagged)}
+
+
 def diffs(results: list[tuple[dict[str, Any], RunResult]], labels: dict[str, dict[str, Any]]) -> list[str]:
     out = []
     for item, res in results:
@@ -190,6 +204,8 @@ def evaluate(split: str, settings: Settings | None = None, show_diffs: bool = Fa
     for system in ("agent", "rules"):
         results = run_system(settings, split, system, agent_llm)
         report["systems"][system] = score(results, labels)
+        if system == "agent":
+            report["systems"][system]["rules_cross_check"] = cross_check(results, labels)
         if show_diffs and split != "heldout":
             print(f"--- {system} diffs ({split})")
             print("\n".join(diffs(results, labels)))
