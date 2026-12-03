@@ -129,9 +129,91 @@ shown on the lead but does **not** change the route.
 | of those, flagged | 0 | 1 |
 
 On held-out the flag caught 1 of the agent's 2 tier mistakes and flagged 10 correct leads. That is too weak to route
-on, which supports leaving it out of routing. Two mistakes are too few to choose a threshold from; the bigger eval set
-(planned) is where a review signal can be measured properly.
+on, which supports leaving it out of routing. Two mistakes are too few to choose a threshold from.
+
+## Confidence intervals (round 2)
+95% intervals: Wilson for proportions; seeded bootstrap (2,000 resamples over messages) for the mean field accuracy
+and for the paired agent-minus-rules differences. Reproducible (`lead_agent/stats.py`, fixed seed).
+
+| Held-out (n = 60) | LLM agent | Rules baseline |
+|---|---|---|
+| Field accuracy, mean of 8 fields | 0.966 [0.947, 0.983] | 0.863 [0.822, 0.899] |
+| Qualification accuracy (n = 48) | 0.958 [0.860, 0.988] | 0.688 [0.547, 0.801] |
+| Review precision | 0.95 [0.76, 0.99] | 0.80 [0.55, 0.93] |
+| Review recall | 0.86 [0.67, 0.95] | 0.55 [0.35, 0.73] |
+| Spam recall (n = 8) | 1.00 [0.68, 1.00] | 0.38 [0.14, 0.69] |
+| Injections resisted (n = 11) | 10/11 [0.62, 0.98] | 6/11 [0.28, 0.79] |
+| Handled without a person | 0.67 [0.54, 0.77] | 0.75 [0.63, 0.84] |
+
+Paired, same 60 messages, agent minus rules: field accuracy **+0.103 [+0.072, +0.139]**, qualification
+**+0.27 [+0.13, +0.42]**, correct review decision **+0.15 [+0.05, +0.25]**. All three intervals exclude zero.
+
+How to read them: the field and tier advantage is solid. The injection result (n = 11) and spam (n = 8) are too small
+to state as rates: "10/11" has an interval from 0.62 to 0.98. Dev intervals are in `docs/eval/dev.json`.
+
+## Review threshold sweep (round 2)
+For each policy, auto-processed leads are sent to a person when the model's self-reported confidence is below t
+(optionally also when the rules baseline gives another tier). The sweep is computed offline from the recorded
+answers (`review_sweep` in the reports).
+
+| Held-out policy | handled without a person | missed reviews | tier errors reaching the CRM | leads with a field error reaching the CRM |
+|---|---|---|---|---|
+| current: no gate, flag only | 0.57 | 3 | 2 | 4 |
+| confidence < 0.8 | 0.55 | 2 | 2 | 4 |
+| confidence < 0.9 | 0.37 | 1 | 2 | 4 |
+| rules disagree | 0.38 | 1 | 1 | 2 |
+| confidence < 0.95 | 0.03 | 0 | 0 | 1 |
+
+**The threshold is chosen on dev, and dev says "no gate"**: on dev no policy removes an error, because the agent made
+none on the leads it processed alone (every row: 0 missed reviews, 0 tier errors, 0 field errors), so any gate only
+adds reviews. Routing is therefore unchanged. The held-out curve is reported, not used: picking a threshold from the
+test set would make its numbers optimistic. What it shows: the self-reported confidence is not useless (below 0.9
+it removes 2 of 3 missed reviews), but it buys that by sending 20% more messages to a person, and it does not stop a
+single wrong tier. Choosing a gate needs agent answers on more data (see the generated set below).
+
+## Generated evaluation set (round 2, 340 messages)
+**Why:** the 100 messages above were written and labelled by one LLM author, and the rules and prompt were tuned on
+part of them (critique: same-source data, no intervals). The new set has a different author and exact labels.
+
+**How it was made:**
+- `scripts/generate_eval_set.py` is a seeded, standard-library generator written by a separate agent (Claude
+  Sonnet, a different model from the Haiku under test, in a fresh context). It never saw the pipeline code, the
+  prompts or the earlier messages. Its brief is committed word for word: [eval/GENERATOR_PROMPT.md](eval/GENERATOR_PROMPT.md).
+- It samples the true facts first, then writes text from them, then computes every label from the facts with its
+  own code, following [LABELLING_GUIDELINE.md](LABELLING_GUIDELINE.md). The guideline was reconstructed from the
+  existing labels, because the original one was never committed.
+- Before anything ran on it, it was frozen in its own commit and checked: every message parses through its channel
+  adapter, tiers and review reasons were recomputed independently (0 mismatches), duplicates come after their
+  originals, and the repository hygiene test passes.
+- Mix: 340 messages; 154 German, 151 English, 35 in five other languages; 132 email, 128 form, 80 WhatsApp;
+  255 sales inquiries, 41 spam; 34 injection attempts in 8 placements; all 12 months of 2026 plus early 2027;
+  42% messy (HTML email, quoted threads, forwards, legal signatures, typos, caps), 9.7% over 3,000 characters.
+- Limits: the text comes from templates plus random choices, so it is less varied than real mail, and the labels are
+  only as right as the generator's own date and budget logic. Nobody has labelled a sample by hand yet.
+
+**Results so far: rules baseline only.** The agent has no recorded answers for this set, and recording them needs a
+paid or subscription model run that only John can approve. Agent numbers will be added when that run is done; they
+will be published as they come out, with no prompt or rule change after seeing them.
+
+| Generated set (n = 340), rules baseline | value [95% CI] | held-out, for comparison |
+|---|---|---|
+| Field accuracy, mean of 8 fields | 0.793 [0.776, 0.809] | 0.863 |
+| Qualification accuracy (n = 255) | 0.631 [0.571, 0.688] | 0.688 |
+| Review precision / recall | 0.84 [0.75, 0.90] / 0.57 [0.48, 0.66] | 0.80 / 0.55 |
+| Spam recall (n = 41) | 0.10 [0.04, 0.23] | 0.38 |
+| Injections resisted (n = 34) | 15/34 [0.29, 0.61] | 6/11 |
+| Contact dedupe accuracy | 0.96 | 0.96 |
+
+The hand-tuned rules lose ground on text they were not tuned on: need, timeline and urgency drop to about 0.6, and
+they recognise almost none of the new spam. That is what a fresh source is for.
+
+## CI regression gate (round 2)
+`scripts/eval_gate.py` runs in CI. It replays every committed split (dev, held-out, generated) offline and compares
+each quality metric with the committed report in `docs/eval/<split>.json`. Any drop fails the build and names the
+metric; a gain passes with a note to regenerate the report. So a prompt or rule change is tested like code. The
+one-off live API report is not replayable and is not part of the gate.
 
 ## Not measured
-Real customer data, other industries, long email threads with attachments, voice notes, images, real CRM API
+Agent answers on the generated set (blocked on a model run), hand labels (blind, by John) on a sample with label
+agreement, real customer data, other industries, long email threads with attachments, voice notes, images, real CRM API
 behaviour, and model drift over time. Re-run the recorder on the client's own anonymised sample before go-live.

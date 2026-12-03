@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  # written by the separate generator agent and frozen with the dataset: not restyled
 """Seeded, deterministic generator for the Sonnenfeld Energie evaluation set (split "gen").
 
 Run:  python scripts/generate_eval_set.py

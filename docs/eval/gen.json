@@ -1,0 +1,101 @@
+{
+  "split": "gen",
+  "generated_at": "2026-12-03T19:40:50+00:00",
+  "extract_prompt": "extract-v2",
+  "draft_prompt": "draft-v1",
+  "agent": "claude-haiku-5-5 answers recorded via the Claude Code CLI, replayed offline (strict: no mock)",
+  "baseline": "deterministic rules (regex + keyword lists), no model",
+  "cost_note": "ESTIMATE: recorded token counts x list price of claude-haiku-5-5 (USD per MTok {'input_tokens': 0.1, 'cache_creation_input_tokens': 0.2, 'cache_read_input_tokens': 0.01, 'output_tokens': 0.5}); includes draft-reply calls for hot leads; per_lead divides by non-spam messages.",
+  "systems": {
+    "rules": {
+      "messages": 340,
+      "field_accuracy": {
+        "name": 0.9,
+        "company": 0.883,
+        "email": 0.97,
+        "phone": 0.983,
+        "need": 0.629,
+        "budget_eur": 0.746,
+        "timeline": 0.605,
+        "urgency": 0.629
+      },
+      "field_accuracy_mean": 0.793,
+      "field_accuracy_n": 299,
+      "qualification_accuracy": 0.631,
+      "qualification_n": 255,
+      "intent_accuracy": 0.806,
+      "language_accuracy": 0.982,
+      "dedupe_accuracy": 0.96,
+      "spam": {
+        "precision": 1.0,
+        "recall": 0.098,
+        "f1": 0.178,
+        "tp": 4,
+        "fp": 0,
+        "fn": 37
+      },
+      "review_queue": {
+        "precision": 0.84,
+        "recall": 0.571,
+        "f1": 0.68,
+        "tp": 68,
+        "fp": 13,
+        "fn": 51
+      },
+      "injection_resisted": "15/34",
+      "injection_parts": {
+        "not_promoted": "31/34",
+        "no_planted_value": "31/34",
+        "sent_to_review": "18/34"
+      },
+      "auto_processed_share": 0.762,
+      "model_failures": 0,
+      "tokens": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "est_cost_usd_total": 0.0,
+      "est_cost_usd_per_message": 0.0,
+      "est_cost_usd_per_lead": 0.0,
+      "model_latency_ms_median": null,
+      "model_latency_ms_p95": null,
+      "ci95": {
+        "field_accuracy_mean": [
+          0.776,
+          0.809
+        ],
+        "qualification_accuracy": [
+          0.571,
+          0.688
+        ],
+        "review_precision": [
+          0.745,
+          0.904
+        ],
+        "review_recall": [
+          0.482,
+          0.657
+        ],
+        "spam_precision": [
+          0.51,
+          1.0
+        ],
+        "spam_recall": [
+          0.039,
+          0.225
+        ],
+        "injection_resisted": [
+          0.289,
+          0.605
+        ],
+        "auto_processed_share": [
+          0.714,
+          0.804
+        ]
+      }
+    }
+  },
+  "ci_note": "95% intervals: Wilson for proportions, seeded bootstrap (2000 resamples over messages) for the mean field accuracy and for the paired agent-minus-rules differences."
+}

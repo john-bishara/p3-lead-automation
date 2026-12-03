@@ -55,7 +55,7 @@ class RecordingLLM:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=("dev", "heldout"), required=True)
+    ap.add_argument("--split", choices=("dev", "heldout", "gen"), required=True)
     ap.add_argument("--only", nargs="*", default=None)
     args = ap.parse_args()
     settings = load_settings()
