@@ -79,7 +79,7 @@ def test_compose_builds() -> None:
 
 def test_the_rules_cross_check_flags_a_lead_but_does_not_route_it() -> None:
     """The old gate (self-reported confidence < 0.6) never fired. Its replacement is a measured cross-check: the rules
-    baseline scores the same message; a different tier is shown on the lead, not used for routing (decided on dev only, before any held-out number existed)."""
+    baseline scores the same message; a different tier is shown on the lead, not used for routing (the cross-check flags a lead but does not change its route)."""
     from lead_agent.eval import run_system
 
     s = load_settings()

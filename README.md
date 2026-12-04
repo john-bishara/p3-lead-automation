@@ -3,13 +3,15 @@
 [![CI](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml/badge.svg)](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml)
 
 Built so lead handling does not fail silently. When the CRM is down, a write is retried, parked in a dead letter
-list with an alert, and replayed with one click once the CRM is back. Nothing is lost and nothing is written twice.
+list with an alert, and replayed with one click once the CRM is back. A replayed write updates the same HubSpot
+contact and sheet row instead of adding a second one.
 
 ![Demo, steps 6-8: a reviewed lead is accepted while the CRM answers 503, the write is retried and lands in the dead-letter list with an alert, then one click replays it once the CRM is back](docs/media/demo-960.gif)
 
-- Retries with backoff and idempotency keys on every external call.
+- Retries with backoff and idempotency keys on CRM and sheet writes.
 - A dead-letter list with replay for writes that still fail.
-- Slack approval before anything is written to the CRM or sent.
+- A person approves every reply in Slack before it is sent; uncertain or suspicious leads wait in a review queue, and
+  nothing is written until a person accepts them.
 
 Short cut (44 s): [docs/demo/upwork-demo.mp4](docs/demo/upwork-demo.mp4) · full video walkthrough (83 s, silent, with
 step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
