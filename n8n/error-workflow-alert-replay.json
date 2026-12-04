@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Error alert + replay (template)\n**Attach it:** open the workflow you want to watch -> Workflow Settings -> Error workflow -> pick this template -> Save.\n\n**Publish it:** this workflow must be published (active). n8n does not run it for manual test executions, only for production runs.\n\n**Never** set this workflow as its own error workflow.\n\n**Before use:** pick your own Slack and SMTP credentials on the two nodes, and change the channel and the email addresses.\n\n**Slack fails?** The Slack node retries 3 times, then its error output sends the same alert by email.\n\n**Replay:** open the execution link in the alert, fix the cause, then use n8n's Retry on that execution. In P3 (lead automation) the failed input is also kept as a dead letter and replayed from the review UI.",
+        "content": "## Error alert + replay (template)\n**Attach it:** open the workflow you want to watch -> Workflow Settings -> Error workflow -> pick this template -> Save.\n\n**Publish it:** this workflow must be published (active). n8n does not run it for manual test executions, only for production runs.\n\n**Never** set this workflow as its own error workflow.\n\n**Before use:** pick your own Slack and SMTP credentials on the two nodes, and change the channel and the email addresses.\n\n**Slack fails?** The Slack node retries 3 times, then its error output sends the same alert by email.\n\n**Replay:** open the execution link in the alert, fix the cause, then use n8n's Retry on that execution. In the lead-automation repo this template comes from, the failed input is also kept as a dead letter and replayed from the review UI.",
         "width": 520,
         "height": 420,
         "color": 3
@@ -124,9 +124,9 @@
       "parameters": {
         "fromEmail": "n8n-alerts@example.com",
         "toEmail": "ops@example.com",
-        "subject": "=n8n workflow failed: {{ $('Alert fields').item.json.workflow_name }}",
+        "subject": "=n8n workflow failed: {{ $('Alert fields').first().json.workflow_name }}",
         "emailFormat": "text",
-        "text": "=The Slack alert could not be sent, so this email carries it instead.\n\nWorkflow: {{ $('Alert fields').item.json.workflow_name }}\nNode: {{ $('Alert fields').item.json.failed_node }}\nMode: {{ $('Alert fields').item.json.execution_mode }}\nExecution id: {{ $('Alert fields').item.json.execution_id }}\nError: {{ $('Alert fields').item.json.error_message }}\nExecution: {{ $('Alert fields').item.json.execution_url }}\n\nReplay: open the execution and use Retry once the cause is fixed.",
+        "text": "=The Slack alert could not be sent, so this email carries it instead.\n\nWorkflow: {{ $('Alert fields').first().json.workflow_name }}\nNode: {{ $('Alert fields').first().json.failed_node }}\nMode: {{ $('Alert fields').first().json.execution_mode }}\nExecution id: {{ $('Alert fields').first().json.execution_id }}\nError: {{ $('Alert fields').first().json.error_message }}\nExecution: {{ $('Alert fields').first().json.execution_url }}\n\nReplay: open the execution and use Retry once the cause is fixed.",
         "options": {
           "appendAttribution": false
         }

@@ -299,6 +299,8 @@ def test_error_template_starts_with_error_trigger() -> None:
     triggers = by_type(wf, "errorTrigger")
     assert len(triggers) == 1
     assert triggers[0]["name"] not in {dst for _, _, dst in edges(wf)}  # nothing feeds the trigger
+    slack = by_type(wf, "slack")[0]["name"]
+    assert ("Error Trigger", 0, "Alert fields") in edges(wf) and ("Alert fields", 0, slack) in edges(wf)
     assert not by_type(wf, "respondToWebhook") and not by_type(wf, "webhook")
 
 
@@ -358,3 +360,35 @@ def test_every_expression_in_the_error_template_compiles_as_javascript(tmp_path:
     out = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
                          timeout=60, check=True)
     assert json.loads(out.stdout) == []
+
+
+EVAL_EMAIL = r"""
+const [exprs, fields] = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+// only first() exists: an expression that needs paired-item lineage ($('Alert fields').item) throws here
+const $ = (n) => { if (n !== 'Alert fields') throw new Error('unknown node ' + n); return { first: () => ({ json: fields }) }; };
+const $json = { error: { message: 'Slack 404 channel_not_found' } };  // what the Slack error output carries
+process.stdout.write(JSON.stringify(exprs.map((e) => new Function('$', '$json', 'return (' + e + ');')($, $json))));
+"""
+
+
+def test_email_fallback_does_not_need_paired_item_lineage() -> None:
+    """After the Slack node fails, its error output may not carry paired-item data, so .item could throw."""
+    email = json.dumps(by_type(template(), "emailSend")[0]["parameters"])
+    assert "$('Alert fields').item" not in email
+    assert "$('Alert fields').first().json." in email
+
+
+@pytestmark_node
+def test_email_fallback_expressions_run_with_only_the_alert_fields(tmp_path: Path) -> None:
+    email = by_type(template(), "emailSend")[0]
+    exprs = [e for where, e in expressions(template()) if where.startswith(email["name"])]
+    assert len(exprs) >= 7  # subject + six fields in the body
+    fields = {"workflow_name": "Orders sync", "failed_node": "HTTP Request", "execution_mode": "trigger",
+              "execution_id": "231", "error_message": "429 Too Many Requests", "execution_url": URL_FALLBACK}
+    src, data = tmp_path / "eval_email.cjs", tmp_path / "email.json"
+    src.write_text(EVAL_EMAIL, encoding="utf-8")
+    data.write_text(json.dumps([exprs, fields]), encoding="utf-8")
+    res = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60)
+    assert res.returncode == 0, res.stderr
+    assert set(json.loads(res.stdout)) == set(fields.values())
