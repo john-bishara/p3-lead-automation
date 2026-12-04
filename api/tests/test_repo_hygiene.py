@@ -205,3 +205,28 @@ def test_gate_flags_yes_row_for_missing_file(tmp_path: Path) -> None:
 def test_gate_ignores_the_log_itself_and_prose(tmp_path: Path) -> None:
     (tmp_path / LOG_NAME).write_text("x", encoding="utf-8")
     assert live_run_problems(tmp_path, 'A row changes to "redacted: yes" later.\n' + HEADER) == []
+
+
+# --- docs/TECH-EXPLAINED.md: one interview section per stack item, every link resolves ---
+TECH_EXPLAINED = PROJECT_ROOT / "docs" / "TECH-EXPLAINED.md"
+STACK_KEYWORDS = ("n8n", "fastapi", "pydantic", "httpx", "mcp", "pytest", "eval gate", "hubspot", "imap", "backoff",
+                  "idempotency", "dead letter")
+
+
+def test_tech_explained_covers_stack() -> None:
+    assert TECH_EXPLAINED.exists(), "docs/TECH-EXPLAINED.md is missing"
+    text = TECH_EXPLAINED.read_text(encoding="utf-8")
+    headings = [line.lstrip("#").strip().lower() for line in text.splitlines() if line.startswith("#")]
+    missing = [k for k in STACK_KEYWORDS if not any(k in h for h in headings)]
+    assert not missing, f"no heading for: {missing}"
+    assert "Built with Claude Code under my direction" in text
+    broken = []
+    for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        if not (TECH_EXPLAINED.parent / target.split("#", 1)[0]).resolve().exists():
+            broken.append(target)
+    assert not broken, broken
+    readme_lines = README.read_text(encoding="utf-8").splitlines()
+    assert any("docs/TECH-EXPLAINED.md" in line for line in readme_lines[25:])
+    assert not any("docs/TECH-EXPLAINED.md" in line for line in readme_lines[:25])

@@ -155,6 +155,7 @@ What it does not have that they do:
 ## More
 [Architecture](ARCHITECTURE.md) · [n8n import and test](docs/N8N-IMPORT.md) · [n8n nodes and interview Q&A](docs/EXPLAIN.md) ·
 [Evaluation](docs/EVAL.md) · [Deploy TODOs](docs/DEPLOY.md) · [GDPR notes](docs/COMPLIANCE.md) · [Security](docs/SECURITY.md)
+· [Each stack item explained as interview answers](docs/TECH-EXPLAINED.md)
 
 Built with Claude Code under my direction: I set the requirements and reviewed the spec, tests and results.
 
