@@ -77,3 +77,52 @@ def test_docs_do_not_contradict_the_n8n_import_result() -> None:
     bad = [f"{p.name}: {m.group(0)}" for p in tracked() if p.suffix == ".md"
            for m in [stale.search(p.read_text(encoding="utf-8", errors="ignore"))] if m]
     assert not bad, bad
+
+
+# --- README claims are pinned to the repo (docs-truth) ---
+README = PROJECT_ROOT / "README.md"
+LEAD_NUMBER = "0.96 vs 0.69 for rules on 48 qualified leads (of 60 synthetic held-out messages)"
+GMAIL_WORDING = "Gmail inbox read via the n8n IMAP trigger; outbound Gmail sender simulated"
+
+
+def _readme() -> str:
+    return README.read_text(encoding="utf-8")
+
+
+def test_readme_leads_with_reliability() -> None:
+    top = "\n".join(_readme().splitlines()[:25]).lower()
+    first_score = top.find("score") if "score" in top else len(top)
+    for phrase in ("fail silently", "dead letter", "replay"):
+        assert phrase in top and top.index(phrase) < first_score, phrase
+
+
+def test_readme_number_matches_heldout_json() -> None:
+    agent = json.loads((PROJECT_ROOT / "docs" / "eval" / "heldout.json").read_text(encoding="utf-8"))["systems"]["agent"]
+    assert round(agent["qualification_accuracy"], 2) == 0.96
+    assert agent["qualification_n"] == 48
+    assert LEAD_NUMBER in _readme()
+    assert "n = 48" in _readme()
+
+
+def test_readme_gmail_wording() -> None:
+    assert GMAIL_WORDING in _readme()
+
+
+def test_readme_links_upwork_cut_and_badge() -> None:
+    text = _readme()
+    assert "docs/demo/upwork-demo.mp4" in text
+    assert (PROJECT_ROOT / "docs" / "demo" / "upwork-demo.mp4").exists()
+    workflow = "ci.yml"
+    assert (PROJECT_ROOT / ".github" / "workflows" / workflow).exists()
+    base = "https://github.com/john-bishara/p3-lead-automation/actions/workflows/" + workflow
+    assert f"[![CI]({base}/badge.svg)]({base})" in text
+
+
+def test_no_dangling_decisions_refs() -> None:
+    names = {p.name for p in tracked()}
+    if "DECISIONS.md" in names:
+        pytest.skip("DECISIONS.md is tracked, so references resolve")
+    pat = re.compile(r"DECISIONS\s+\d+")
+    bad = [p.name for p in tracked() if p.name != "test_repo_hygiene.py" and p.is_file()
+           and pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert not bad, bad

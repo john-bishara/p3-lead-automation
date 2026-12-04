@@ -120,7 +120,7 @@ The pipeline used to send a lead to review when the model's self-reported confid
 recorded answers that confidence was never below 0.6 (lowest: exactly 0.6), so the gate never fired. It is removed.
 Removing it changed no number in either report.
 
-Its replacement was chosen on **dev only**, before any held-out number was computed (DECISIONS 22): the rules baseline
+Its replacement was chosen on **dev only**, before any held-out number was computed (a dev-only decision, made before any held-out number existed): the rules baseline
 scores the same message, and if it gives another tier, the lead carries the flag "rules baseline disagrees on the
 tier". On dev the agent made no tier mistake on the 23 leads it processed on its own, so the flag (4 leads) had
 nothing to catch. Sending flagged leads to review would have added 17% reviews for no measured gain, so the flag is
