@@ -45,7 +45,7 @@ and a lead is not written twice."
 ## 3. pydantic
 **What it does here.** It defines the lead's fields and what the model must return
 ([models.py](../api/src/lead_agent/models.py)). Both use `extra="forbid"` and strict types, with fixed choices for
-need, timeline, urgency and tier. A model answer that does not fit fails validation, and the lead goes to the review queue
+need, timeline, urgency, intent and language. The tier is not in the model's schema; code rules decide it. A model answer that does not fit fails validation, and the lead goes to the review queue
 ([extract_llm.py](../api/src/lead_agent/extract_llm.py), [pipeline.py](../api/src/lead_agent/pipeline.py)). FastAPI also uses pydantic models for request bodies.
 
 **Why this choice.** A model's output is untrusted text. A strict schema turns it into data I can rely on, or into
@@ -74,15 +74,17 @@ simulate an outage or a lost response and check that the retry and dead-letter p
 run over stdio. It has six read-only tools (leads, review queue, dead letters, drafts, metrics), with emails and
 phone numbers masked. It has one write tool, `approve_draft`, which only works with a single-use token that a
 signed-in person or n8n had to request from the API. It is a side door for an assistant, not part of the lead flow.
-The model itself runs with no MCP servers ([llm.py](../api/src/lead_agent/llm.py)).
+The model itself runs with no MCP servers ([llm.py](../api/src/lead_agent/llm.py)). Tests
+([test_mcp.py](../api/tests/test_mcp.py)) check the masking in-process, and start the server over stdio to check
+the tool list and that approving without a valid token is refused.
 
 **Why this choice.** It lets an AI assistant answer "what is in the review queue?" without raw personal data, and
 without being able to approve a reply on its own.
 
 **How I'd say it in an interview.** "MCP is an optional extra: an assistant can read the queue through it. Contact
 details are masked, because the client may be an LLM. The only write tool needs a token the MCP server cannot
-create, so an assistant cannot approve a reply by itself. A test starts the server over stdio and checks the tool
-list and the masking ([test_mcp.py](../api/tests/test_mcp.py))."
+create, so an assistant cannot approve a reply by itself. A test starts the real server and checks that an
+approval without a valid token is refused."
 
 ## 6. pytest
 **What it does here.** The test suite in [api/tests](../api/tests/). It covers retries and dead letters
@@ -96,25 +98,25 @@ Docker are marked and skipped by default.
 
 **How I'd say it in an interview.** "I set the acceptance criteria in the spec, and each one gets a test. The
 tests check failure paths, not only the happy path: an outage, a lost response, a reused or forged approval token.
-Even the README's numbers are pinned by a test, so the docs cannot drift from the code."
+The README's headline number is pinned to the eval report by a test, so it cannot quietly drift."
 
 ## 7. The CI eval gate
 **What it does here.** On every push, CI ([ci.yml](../.github/workflows/ci.yml)) runs
 [eval_gate.py](../scripts/eval_gate.py). It replays the recorded model answers offline and compares each tracked
 metric with the reports on `origin/master`. It fails if any metric drops or goes missing, or if cost per lead rises
-by more than 5%. CI makes no live model call.
+by more than 5%. CI makes no live model call. Method and caveats are in [EVAL.md](EVAL.md).
 
 **Why this choice.** Comparing with master means a regression cannot hide by committing new reports in the same
 change. Replaying recorded answers keeps CI free and repeatable.
 
 **How I'd say it in an interview.** "A prompt or rule change can quietly make extraction worse, so CI treats the
-eval like a test. It re-runs the eval from recorded answers and fails if any metric is worse than master. On the
-held-out set the model scored 0.96 vs 0.69 for rules on 48 qualified leads (of 60 synthetic held-out messages), at
-about $0.0004 per lead. Method and caveats are in [EVAL.md](EVAL.md)."
+eval like a test. It re-runs the eval from recorded answers and fails if any metric is worse than master. Qualification
+accuracy on the held-out set: 0.96 vs 0.69 for rules on 48 qualified leads (of 60 synthetic held-out messages), at
+about $0.0004 per lead."
 
 ## 8. HubSpot / Google Sheets / Slack, with human approval
-**What it does here.** In n8n, a clean lead (hot, warm or cold) is written to HubSpot (contact and note) and to the
-Google Sheet first. Only then, for a hot lead with a pending draft, n8n asks the API for a signed, single-use
+**What it does here.** In n8n, a clean lead (hot, warm or cold) is written to HubSpot (contact and note, if it has an email) and
+to the Google Sheet first. Only then, for a hot lead with a pending draft, n8n asks the API for a signed, single-use
 approval token and posts the draft and the link to Slack. The reply is approved when a person clicks that link. A
 lead routed to review only gets a Slack message, and nothing is written to HubSpot or the sheet until a person
 accepts it in the review UI.
@@ -122,7 +124,7 @@ accepts it in the review UI.
 **Why this choice.** Writing a clean lead to the CRM is low risk and should not wait for a person. Sending words to
 a customer is the risky step, so that is where a person approves.
 
-**How I'd say it in an interview.** "Be exact about what is approved. Clean leads go to HubSpot and the sheet
+**How I'd say it in an interview.** "To be exact about what is approved: clean leads go to HubSpot and the sheet
 straight away. The reply is what a person approves, in Slack, through a signed link that works once. Uncertain or
 suspicious leads, such as a possible prompt injection, wait in a review queue and are written nowhere until someone
 accepts them. Approving writes the reply to an outbox; in the API, the mailer is simulated by default."
@@ -150,19 +152,22 @@ each node that calls out has its own node-level retry: 3 tries, 2 seconds apart.
 **Why this choice.** Jitter spreads retries out, so many clients do not hit a recovering service at the same time.
 Not retrying a 400 avoids hammering a call that can never work.
 
-**How I'd say it in an interview.** "Transient errors get retried; permanent ones go straight to a dead letter. The
-API uses exponential backoff with full jitter and respects Retry-After. n8n's own retry is simpler, a fixed wait
+**How I'd say it in an interview.** "In the API, transient errors get retried; permanent ones go straight to a dead
+letter. It uses exponential backoff with full jitter and respects Retry-After. n8n's own retry is simpler, a fixed wait
 between tries, and when it runs out the error workflow takes over."
 
 ## 11. Idempotency keys
 **What it does here.** In the API, each CRM and sheet write has a key made from the target, the lead id and a hash
 of the record ([base.py](../api/src/lead_agent/crm/base.py)). A ledger skips a write whose key already succeeded.
-The sheet adapters store the key in the first column and update that row instead of adding one. Each inbound
+The API's sheet adapters store the key in the first column and skip the write if the key is already there; a
+changed record for the same lead gets a new key and so a second row (a known limit of the API path). Each inbound
 message also has a key from its channel and message id, stored in a unique column, so the same message is stored
 once ([pipeline.py](../api/src/lead_agent/pipeline.py)). HubSpot gets the key as a header, but the real protection
 there is search-then-update: the adapter looks the contact up by lead id, email or phone before it creates one.
-n8n has no keys of its own. It relies on its duplicate check, upsert by email, a note search, and sheet "add or
-update" matched on `lead_id`.
+n8n has no keys of its own. It relies on its duplicate check, upsert by email, a note search, and the Sheets node's
+"add or update" matched on `lead_id`. Follow-up mails are keyed per draft and step (a unique pair in the database),
+and a send whose result is unknown is never retried automatically
+([followup.py](../api/src/lead_agent/followup.py)).
 
 **Why this choice.** A timeout does not tell you whether the write happened. With a key, a retry or a replay can
 safely run again.
@@ -183,34 +188,32 @@ a replay ([app.py](../api/src/lead_agent/app.py)).
 and replay means nobody has to re-type a lead.
 
 **How I'd say it in an interview.** "Nothing fails quietly. A write that gives up becomes a dead letter and an
-alert. When the CRM is back, one click replays it. Because writes are keyed, the replay updates the same contact and
-sheet row instead of adding a second one. We tested that in n8n with a forced HubSpot error, then a replay."
+alert. When the CRM is back, one click replays it. On the API path the writes are keyed; in n8n, upserts and a note search
+do that job. In the n8n test, a forced HubSpot error produced the dead letter and the alert, and a replay then
+wrote the lead. A second test replayed a lead that was already written: no second note, still one sheet row."
 
 ## Likely follow-up questions
 **Why not just a Zap?** A simple trigger-to-CRM flow is fine for clean data. This project adds a validated schema,
 an eval, a review queue, keyed writes, dead letters with replay, and a human-approved reply. Those are the parts that
 stop silent failures and double writes.
 
-**What happens when HubSpot is down?** The n8n HubSpot node retries 3 times. Then the error workflow saves a dead
-letter and posts the node, the error and the lead id to Slack. When HubSpot is back, Replay in the review UI sends
-the lead through again, and it updates the same contact.
+**What happens when HubSpot is down?** n8n retries, then the error workflow saves a dead letter and alerts Slack;
+Replay sends the lead through again once HubSpot is back. Longer answer: [EXPLAIN.md](EXPLAIN.md), question 2.
 
 **How do you know the model is better than rules?** On the held-out set: 0.96 vs 0.69 for rules on 48 qualified
 leads (of 60 synthetic held-out messages), about $0.0004 per lead. The data is synthetic, so it checks the
 mechanism; it is not a benchmark.
 
-**Can the AI send an email by itself?** No. A person approves each reply through a signed, single-use link, and in
-the API the mailer is simulated by default.
+**Can the AI send an email by itself?** No. A person approves the first reply, and its follow-up texts with it, through a
+signed, single-use link. In the API the mailer is simulated by default.
 
-**What stops a prompt injection reaching the CRM?** The message is treated as untrusted data, a rule-based detector
-flags injection sentences, and the tier is decided by code rules, not by the model
-([scoring.py](../api/src/lead_agent/scoring.py)). A flagged lead goes to review and is written nowhere until a
-person accepts it.
+**What stops a prompt injection reaching the CRM?** A detector flags it, the tier is decided by code rules
+([scoring.py](../api/src/lead_agent/scoring.py)), and a flagged lead waits in review, written nowhere. Longer
+answer: [EXPLAIN.md](EXPLAIN.md), question 9.
 
 **What did you do, and what did Claude Code do?** I set the requirements and reviewed the spec, tests and eval
 results. I created the real test accounts for the n8n import test. Claude Code wrote the code under that
 direction.
 
-**What would you change for production?** HTTPS and a public URL, a model provider with a data-processing agreement,
-a persistent and backed-up database, and the API's own live HubSpot and Sheets clients run against real accounts.
-The list is in [DEPLOY.md](DEPLOY.md).
+**What would you change for production?** HTTPS, a model provider with a data-processing agreement, and a
+persistent, backed-up database. The list is in [DEPLOY.md](DEPLOY.md); see also [EXPLAIN.md](EXPLAIN.md), question 10.

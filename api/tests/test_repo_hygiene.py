@@ -209,8 +209,8 @@ def test_gate_ignores_the_log_itself_and_prose(tmp_path: Path) -> None:
 
 # --- docs/TECH-EXPLAINED.md: one interview section per stack item, every link resolves ---
 TECH_EXPLAINED = PROJECT_ROOT / "docs" / "TECH-EXPLAINED.md"
-STACK_KEYWORDS = ("n8n", "fastapi", "pydantic", "httpx", "mcp", "pytest", "eval gate", "hubspot", "imap", "backoff",
-                  "idempotency", "dead letter")
+STACK_KEYWORDS = ("n8n workflow", "fastapi", "pydantic", "httpx", "mcp", "pytest", "eval gate", "hubspot", "imap",
+                  "backoff", "idempotency", "dead letter")
 
 
 def test_tech_explained_covers_stack() -> None:
@@ -220,6 +220,8 @@ def test_tech_explained_covers_stack() -> None:
     missing = [k for k in STACK_KEYWORDS if not any(k in h for h in headings)]
     assert not missing, f"no heading for: {missing}"
     assert "Built with Claude Code under my direction" in text
+    banned = re.compile(r"96%|precision 1\.00|Ex-Microsoft|CCNA|60 unseen|years of AI|\bNTT\b", re.I)
+    assert not banned.findall(text), banned.findall(text)
     broken = []
     for target in re.findall(r"\]\(([^)\s]+)\)", text):
         if target.startswith(("http://", "https://", "mailto:", "#")):
