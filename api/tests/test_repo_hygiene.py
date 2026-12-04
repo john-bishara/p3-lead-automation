@@ -126,3 +126,21 @@ def test_no_dangling_decisions_refs() -> None:
     bad = [p.name for p in tracked() if p.name != "test_repo_hygiene.py" and p.is_file()
            and pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
     assert not bad, bad
+
+
+# --- live-run screenshots: a PNG is only allowed once it is logged as checked and redacted ---
+LIVE_RUNS = PROJECT_ROOT / "docs" / "media" / "live-runs"
+PNG_NAME = re.compile(r"[\w.-]+\.png", re.I)
+REDACTED_YES = re.compile(r"redacted:\s*yes\b", re.I)  # "redacted: pending" does not match
+
+
+def test_live_run_screenshots_listed_in_redaction_log() -> None:
+    log = LIVE_RUNS / "REDACTION-LOG.md"
+    assert log.exists(), f"missing {log.relative_to(PROJECT_ROOT)}"
+    rows = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.lstrip().startswith("|")]
+    confirmed = {n for ln in rows if REDACTED_YES.search(ln) for n in PNG_NAME.findall(ln)}
+    on_disk = {p.name for p in LIVE_RUNS.glob("*.png")}
+    unlogged = sorted(on_disk - confirmed)
+    missing = sorted(confirmed - on_disk)
+    assert not unlogged, f"PNGs without a 'redacted: yes' row in REDACTION-LOG.md: {unlogged}"
+    assert not missing, f"rows marked 'redacted: yes' but the PNG does not exist: {missing}"
