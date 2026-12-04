@@ -1,17 +1,31 @@
 # Inbound Lead & Inbox Automation Agent
 
-Leads arrive by website form, email and WhatsApp. This system turns each message into a validated CRM record
-(name, company, contact, need, budget, timeline, urgency), scores it hot / warm / cold with reasons, removes spam
-and duplicates, writes it to HubSpot and a lead sheet, and drafts a first reply for hot leads that a person approves.
-It is built not to fail silently: retries with backoff, idempotency keys, a dead-letter list with replay, alerts, a
-human review queue for anything uncertain or suspicious, and a full audit log. An n8n workflow can run the same
-flow against real HubSpot, Google Sheets and Slack accounts. Demo for a fictional German solar / heat-pump
-installer; synthetic data.
+[![CI](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml/badge.svg)](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml)
+
+Built so lead handling does not fail silently. When the CRM is down, a write is retried, parked in a dead letter
+list with an alert, and replayed with one click once the CRM is back. A replay does not add a second contact or
+sheet row.
 
 ![Demo, steps 6-8: a reviewed lead is accepted while the CRM answers 503, the write is retried and lands in the dead-letter list with an alert, then one click replays it once the CRM is back](docs/media/demo-960.gif)
 
-Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script:
-[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+- Retries with backoff and idempotency keys on CRM and sheet writes.
+- A dead-letter list with replay for writes that still fail.
+- A person approves every reply through a signed, single-use link (in n8n it arrives in Slack) before it is sent;
+  uncertain or suspicious leads wait in a review queue, and nothing is written until a person accepts them.
+
+Short cut (44 s): [docs/demo/upwork-demo.mp4](docs/demo/upwork-demo.mp4) · full video walkthrough (83 s, silent, with
+step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+
+## What it does for leads
+Leads arrive by website form, email and WhatsApp. Each message becomes a validated CRM record (name, company,
+contact, need, budget, timeline, urgency), is rated hot / warm / cold with reasons, has spam and duplicates removed,
+is written to HubSpot and a lead sheet, and gets a drafted first reply for hot leads that a person approves. Anything
+uncertain or suspicious goes to a human review queue, and every action is in an audit log. An n8n workflow can run the
+same flow against real HubSpot, Google Sheets and Slack accounts. Demo for a fictional German solar / heat-pump
+installer; synthetic data.
+
+Qualification accuracy: 0.96 vs 0.69 for rules on 48 qualified leads (of 60 synthetic held-out messages), about
+$0.0004 per lead. Gmail inbox read via the n8n IMAP trigger; outbound Gmail sender simulated.
 
 ## What is real and what is simulated
 | Part | Status |
@@ -26,13 +40,14 @@ Video walkthrough (83 s, silent, with step captions): [docs/media/demo.mp4](docs
 | Mailbox | Simulated in the API (a folder of `.eml` files). The n8n IMAP trigger ran against a real Gmail test inbox in the import test; mail from no-reply / bounce senders is dropped as junk. |
 | WhatsApp | Signature check and payload parsing are real; the Meta account is simulated. |
 | n8n workflows | Two real, importable workflows (main + error handler) with retries, an error workflow and a Wait-node approval link; checked by `scripts/validate_n8n.py` in CI and by tests. **Imported and tested on self-hosted n8n 3.4.3 on 2026-12-03** with 5 synthetic test leads against real HubSpot, Google Sheets, Slack and Gmail accounts: hot path with approval link, review, duplicate, forced CRM error -> retries -> error workflow -> dead letter -> replay, all passed ([results](docs/N8N-IMPORT.md#results-of-the-import-test-2026-12-03)). `scripts/setup_n8n.py` creates the credentials and publishes both workflows. **Re-tested the same evening after the round-2 changes** ([R1-R3](docs/N8N-IMPORT.md#re-test-after-the-round-2-changes-2026-12-03-evening)): a replayed lead updates its sheet row and does not add a second note, and a lead accepted from the review queue is handed back to n8n and written to the real HubSpot. |
+| Rescue kit | A checklist for fixing n8n workflows that fail silently ([RESCUE-CHECKLIST.md](docs/RESCUE-CHECKLIST.md)) and an importable error-alert template ([n8n/error-workflow-alert-replay.json](n8n/error-workflow-alert-replay.json)): Slack alert with the execution link, email if Slack fails. Checked by `scripts/validate_n8n.py` in CI and by tests; import test pending. |
 | Slack | Only in the n8n workflows; real bot posts (hot lead + approval link, review, approval, failure alert) in the import test. |
 
 ## Results (held-out, 60 synthetic EN/DE messages)
 | | LLM agent | Rules baseline |
 |---|---|---|
 | Field extraction accuracy (8 fields) | **0.97** [0.95, 0.98] | 0.86 [0.82, 0.90] |
-| Qualification accuracy (hot / warm / cold) | **0.96** [0.86, 0.99] | 0.69 [0.55, 0.80] |
+| Qualification accuracy (hot / warm / cold; n = 48 qualified leads) | **0.96** [0.86, 0.99] | 0.69 [0.55, 0.80] |
 | Review queue precision / recall | 0.95 / 0.86 | 0.80 / 0.55 |
 | Prompt injections resisted (n = 11: too few for a rate) | **10 / 11** [0.62, 0.98] | 6 / 11 [0.28, 0.79] |
 | Model cost per lead (list price) | ≈ $0.0004 (live API run) | $0 |
@@ -140,6 +155,7 @@ What it does not have that they do:
 ## More
 [Architecture](ARCHITECTURE.md) · [n8n import and test](docs/N8N-IMPORT.md) · [n8n nodes and interview Q&A](docs/EXPLAIN.md) ·
 [Evaluation](docs/EVAL.md) · [Deploy TODOs](docs/DEPLOY.md) · [GDPR notes](docs/COMPLIANCE.md) · [Security](docs/SECURITY.md)
+· [Each stack item explained as interview answers](docs/TECH-EXPLAINED.md)
 
 Built with Claude Code under my direction: I set the requirements and reviewed the spec, tests and results.
 

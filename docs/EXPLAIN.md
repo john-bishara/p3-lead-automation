@@ -133,7 +133,7 @@ in `docs/N8N-IMPORT.md` (R1-R3), against the real HubSpot, sheet and Slack.
 An independent code review of the two changes above found gaps. They are fixed:
 - **Replaying a failed scoring run for a lead that came in through n8n** now also sends the lead to n8n. Before, it
   was scored again but written nowhere.
-- **Every hand-off to n8n is written down first** as an open dead letter, then sent with retries and backoff (3
+- **Every hand-off to n8n is written down first** as an open dead letter, then sent with retries and backoff (4
   tries). Once n8n has it, the row is removed. If n8n stays down, it remains an open dead letter with the error and
   an alert, ready to replay. A crash between "accepted" and "sent" can no longer lose the lead.
 - **Who writes a lead is kept** when the retention job blanks old messages (it is not personal data). If the

@@ -24,6 +24,8 @@ jobs:
         run: uv run --project api python -m mypy api/src && npm --prefix ui run typecheck
       - name: n8n workflow validation
         run: uv run --project api python scripts/validate_n8n.py
+      - name: n8n template validation (n8n/, not published by setup_n8n.py)
+        run: uv run --project api python scripts/validate_n8n.py n8n
       - name: compose files are valid (default and n8n profile)
         run: docker compose config -q && docker compose --profile n8n config -q
       - name: eval regression gate (offline replay vs origin/master reports)

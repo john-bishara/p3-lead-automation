@@ -1,0 +1,197 @@
+{
+  "name": "Error alert + replay (template)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error alert + replay (template)\n**Attach it:** open the workflow you want to watch -> Workflow Settings -> Error workflow -> pick this template -> Save.\n\n**Publish it:** this workflow must be published (active). n8n does not run it for manual test executions, only for production runs.\n\n**Never** set this workflow as its own error workflow.\n\n**Before use:** pick your own Slack and SMTP credentials on the two nodes, and change the channel and the email addresses.\n\n**Slack fails?** The Slack node retries 3 times, then its error output sends the same alert by email. The email fallback sends nowhere until you change both addresses (CHANGE-ME@example.invalid and CHANGE-ME-sender@example.invalid): a reserved domain never delivers, so if you skip this, a Slack failure goes unnoticed.\n\n**Replay:** open the execution link in the alert, fix the cause, then use n8n's Retry on that execution. In the lead-automation repo this template comes from, the failed input is also kept as a dead letter and replayed from the review UI.",
+        "width": 520,
+        "height": 480,
+        "color": 3
+      },
+      "id": "f55c9537-7d34-5636-96e9-5bba9e12fcc4",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c15f6f0f-9538-5909-9f54-36b589a58617",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40f1bb36-e986-5981-9a35-446c21f03c42",
+              "name": "execution_url",
+              "value": "={{ ($json.execution || {}).url || 'no execution link (the failure happened in the trigger)' }}",
+              "type": "string"
+            },
+            {
+              "id": "b6cf20b1-a7f3-589a-83a7-86b6bd5412dd",
+              "name": "execution_id",
+              "value": "={{ String(($json.execution || {}).id || 'none') }}",
+              "type": "string"
+            },
+            {
+              "id": "7bdb73cf-7b10-5f5c-99c4-aa86dd150515",
+              "name": "execution_mode",
+              "value": "={{ ($json.execution || {}).mode || ($json.trigger || {}).mode || 'unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "25e2deaa-486f-55ed-8e72-fe8149290eba",
+              "name": "workflow_name",
+              "value": "={{ ($json.workflow || {}).name || 'unknown workflow' }}",
+              "type": "string"
+            },
+            {
+              "id": "1c593a88-5e02-53cb-a482-107083377789",
+              "name": "failed_node",
+              "value": "={{ ($json.execution || {}).lastNodeExecuted || 'trigger' }}",
+              "type": "string"
+            },
+            {
+              "id": "97e0cee6-871c-5e26-823e-7a2f65836c61",
+              "name": "error_message",
+              "value": "={{ String((($json.execution || {}).error || ($json.trigger || {}).error || {}).message || 'unknown error').slice(0, 1900) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dcd6117d-33bc-5cf3-84b0-0390f6dc783c",
+      "name": "Alert fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-alerts"
+        },
+        "messageType": "text",
+        "text": "=:rotating_light: *n8n workflow failed:* {{ String($json.workflow_name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nNode: *{{ String($json.failed_node).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}* · mode {{ $json.execution_mode }} · execution {{ $json.execution_id }}\nError: {{ String($json.error_message).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nExecution: {{ $json.execution_url }}\nReplay: open the execution and use Retry once the cause is fixed.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": true
+        }
+      },
+      "id": "a6235b19-e230-5fb2-bd5c-f6861d70f608",
+      "name": "Slack: workflow failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "name": "<your Slack credential>"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "CHANGE-ME-sender@example.invalid",
+        "toEmail": "CHANGE-ME@example.invalid",
+        "subject": "=n8n workflow failed: {{ $('Alert fields').first().json.workflow_name }}",
+        "emailFormat": "text",
+        "text": "=The Slack alert could not be sent, so this email carries it instead.\n\nWorkflow: {{ $('Alert fields').first().json.workflow_name }}\nNode: {{ $('Alert fields').first().json.failed_node }}\nMode: {{ $('Alert fields').first().json.execution_mode }}\nExecution id: {{ $('Alert fields').first().json.execution_id }}\nError: {{ $('Alert fields').first().json.error_message }}\nExecution: {{ $('Alert fields').first().json.execution_url }}\n\nReplay: open the execution and use Retry once the cause is fixed.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cffdfa1e-f63a-5767-b730-98847d580494",
+      "name": "Email: Slack fallback",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        120
+      ],
+      "credentials": {
+        "smtp": {
+          "name": "<your SMTP credential>"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Alert fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert fields": {
+      "main": [
+        [
+          {
+            "node": "Slack: workflow failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: workflow failed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Email: Slack fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -77,3 +77,178 @@ def test_docs_do_not_contradict_the_n8n_import_result() -> None:
     bad = [f"{p.name}: {m.group(0)}" for p in tracked() if p.suffix == ".md"
            for m in [stale.search(p.read_text(encoding="utf-8", errors="ignore"))] if m]
     assert not bad, bad
+
+
+# --- README claims are pinned to the repo (docs-truth) ---
+README = PROJECT_ROOT / "README.md"
+LEAD_NUMBER = "0.96 vs 0.69 for rules on 48 qualified leads (of 60 synthetic held-out messages)"
+GMAIL_WORDING = "Gmail inbox read via the n8n IMAP trigger; outbound Gmail sender simulated"
+
+
+def _readme() -> str:
+    return README.read_text(encoding="utf-8")
+
+
+def test_readme_leads_with_reliability() -> None:
+    top = "\n".join(_readme().splitlines()[:25]).lower()
+    first_score = top.find("score") if "score" in top else len(top)
+    for phrase in ("fail silently", "dead letter", "replay"):
+        assert phrase in top and top.index(phrase) < first_score, phrase
+
+
+def test_readme_number_matches_heldout_json() -> None:
+    agent = json.loads((PROJECT_ROOT / "docs" / "eval" / "heldout.json").read_text(encoding="utf-8"))["systems"]["agent"]
+    assert round(agent["qualification_accuracy"], 2) == 0.96
+    assert agent["qualification_n"] == 48
+    assert LEAD_NUMBER in _readme()
+    assert "n = 48" in _readme()
+
+
+def test_readme_gmail_wording() -> None:
+    assert GMAIL_WORDING in _readme()
+
+
+def test_readme_links_upwork_cut_and_badge() -> None:
+    text = _readme()
+    assert "docs/demo/upwork-demo.mp4" in text
+    assert (PROJECT_ROOT / "docs" / "demo" / "upwork-demo.mp4").exists()
+    workflow = "ci.yml"
+    assert (PROJECT_ROOT / ".github" / "workflows" / workflow).exists()
+    base = "https://github.com/john-bishara/p3-lead-automation/actions/workflows/" + workflow
+    assert f"[![CI]({base}/badge.svg)]({base})" in text
+
+
+def test_no_dangling_decisions_refs() -> None:
+    names = {p.name for p in tracked()}
+    if "DECISIONS.md" in names:
+        pytest.skip("DECISIONS.md is tracked, so references resolve")
+    pat = re.compile(r"DECISIONS\s+\d+")
+    bad = [p.name for p in tracked() if p.name != "test_repo_hygiene.py" and p.is_file()
+           and pat.search(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert not bad, bad
+
+
+# --- live-run screenshots: a file is only allowed once it is logged as checked and redacted ---
+LIVE_RUNS = PROJECT_ROOT / "docs" / "media" / "live-runs"
+LOG_NAME = "REDACTION-LOG.md"
+REDACTED_YES = re.compile(r"redacted:\s*yes", re.I)
+
+
+def _confirmed_files(log_text: str) -> set[str]:
+    """File names from table rows whose LAST cell is exactly 'redacted: yes'; name comes from the FIRST cell only."""
+    confirmed = set()
+    for line in log_text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2 or all(re.fullmatch(r":?-+:?", c) for c in cells):
+            continue  # separator row
+        if REDACTED_YES.fullmatch(cells[-1]):
+            confirmed.add(cells[0].strip("`").strip())
+    return confirmed
+
+
+def live_run_problems(folder: Path, log_text: str) -> list[str]:
+    on_disk = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / LOG_NAME}
+    confirmed = _confirmed_files(log_text)
+    problems = [f"no 'redacted: yes' row in {LOG_NAME} for: {n}" for n in sorted(on_disk - confirmed)]
+    problems += [f"'redacted: yes' row but file does not exist: {n}" for n in sorted(confirmed - on_disk)]
+    return problems
+
+
+def test_live_run_screenshots_listed_in_redaction_log() -> None:
+    log = LIVE_RUNS / LOG_NAME
+    assert log.exists(), f"missing {log.relative_to(PROJECT_ROOT)}"
+    problems = live_run_problems(LIVE_RUNS, log.read_text(encoding="utf-8"))
+    assert not problems, problems
+
+
+HEADER = "| File | Shows | What was blurred | Checked by | Redacted |\n| --- | --- | --- | --- | --- |\n"
+
+
+def _row(name: str, status: str) -> str:
+    return f"| {name} | x | y | z | {status} |\n"
+
+
+def test_gate_passes_for_a_checked_file(tmp_path: Path) -> None:
+    (tmp_path / "a.png").write_bytes(b"x")
+    assert live_run_problems(tmp_path, HEADER + _row("`a.png`", "redacted: YES")) == []
+
+
+@pytest.mark.parametrize("name", ["a.PNG", "sub/a.png", "a.jpg", "a.webp", "a.svg", "a.gif", "notes.txt"])
+def test_gate_flags_unlogged_files(tmp_path: Path, name: str) -> None:
+    f = tmp_path / name
+    f.parent.mkdir(exist_ok=True)
+    f.write_bytes(b"x")
+    assert live_run_problems(tmp_path, HEADER + _row("a.png", "redacted: pending")) == [
+        f"no 'redacted: yes' row in {LOG_NAME} for: {name}"]
+
+
+def test_gate_rejects_yes_and_pending_in_one_row(tmp_path: Path) -> None:
+    (tmp_path / "a.png").write_bytes(b"x")
+    assert live_run_problems(tmp_path, HEADER + _row("a.png", "redacted: yes (pending recheck)"))
+    assert live_run_problems(tmp_path, HEADER + _row("a.png", "redacted: pending, was redacted: yes"))
+
+
+def test_gate_names_only_the_first_cell(tmp_path: Path) -> None:
+    for n in ("a.png", "b.png"):
+        (tmp_path / n).write_bytes(b"x")
+    row = "| a.png | compare with b.png | y | z | redacted: yes |\n"
+    assert live_run_problems(tmp_path, HEADER + row) == [f"no 'redacted: yes' row in {LOG_NAME} for: b.png"]
+
+
+def test_gate_flags_yes_row_for_missing_file(tmp_path: Path) -> None:
+    assert live_run_problems(tmp_path, HEADER + _row("ghost.png", "redacted: yes")) == [
+        "'redacted: yes' row but file does not exist: ghost.png"]
+
+
+def test_gate_ignores_the_log_itself_and_prose(tmp_path: Path) -> None:
+    (tmp_path / LOG_NAME).write_text("x", encoding="utf-8")
+    assert live_run_problems(tmp_path, 'A row changes to "redacted: yes" later.\n' + HEADER) == []
+
+
+def test_gate_flags_a_nested_log_file(tmp_path: Path) -> None:
+    (tmp_path / LOG_NAME).write_text("x", encoding="utf-8")
+    nested = tmp_path / "sub" / LOG_NAME
+    nested.parent.mkdir()
+    nested.write_text("x", encoding="utf-8")
+    assert live_run_problems(tmp_path, HEADER) == [f"no 'redacted: yes' row in {LOG_NAME} for: sub/{LOG_NAME}"]
+
+
+# --- docs/TECH-EXPLAINED.md: one interview section per stack item, every link resolves ---
+TECH_EXPLAINED = PROJECT_ROOT / "docs" / "TECH-EXPLAINED.md"
+STACK_KEYWORDS = ("n8n workflow", "fastapi", "pydantic", "httpx", "mcp", "pytest", "eval gate", "hubspot", "imap",
+                  "backoff", "idempotency", "dead letter")
+
+
+# Written with bracketed letters so the claim scanner does not flag this file; the regex matches the same phrases.
+BANNED_PHRASES = re.compile(
+    r"96[%]|precision 1\.0[0]|Ex-Micro[s]oft|CC[N]A|60 un[s]een|years of A[I]|\bNT[T]\b", re.I)
+
+
+def test_banned_phrase_guard_still_matches_originals() -> None:
+    originals = ["96" + "%", "precision 1" + ".00", "Ex-Micro" + "soft", "CC" + "NA", "60 un" + "seen",
+                 "years of A" + "I", "N" + "TT"]
+    for phrase in originals:
+        assert BANNED_PHRASES.search(phrase), phrase
+
+
+def test_tech_explained_covers_stack() -> None:
+    assert TECH_EXPLAINED.exists(), "docs/TECH-EXPLAINED.md is missing"
+    text = TECH_EXPLAINED.read_text(encoding="utf-8")
+    headings = [line.lstrip("#").strip().lower() for line in text.splitlines() if line.startswith("#")]
+    missing = [k for k in STACK_KEYWORDS if not any(k in h for h in headings)]
+    assert not missing, f"no heading for: {missing}"
+    assert "Built with Claude Code under my direction" in text
+    banned = BANNED_PHRASES
+    assert not banned.findall(text), banned.findall(text)
+    broken = []
+    for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        if not (TECH_EXPLAINED.parent / target.split("#", 1)[0]).resolve().exists():
+            broken.append(target)
+    assert not broken, broken
+    readme_lines = README.read_text(encoding="utf-8").splitlines()
+    assert any("docs/TECH-EXPLAINED.md" in line for line in readme_lines[25:])
+    assert not any("docs/TECH-EXPLAINED.md" in line for line in readme_lines[:25])
