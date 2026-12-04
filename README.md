@@ -3,8 +3,8 @@
 [![CI](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml/badge.svg)](https://github.com/john-bishara/p3-lead-automation/actions/workflows/ci.yml)
 
 Built so lead handling does not fail silently. When the CRM is down, a write is retried, parked in a dead letter
-list with an alert, and replayed with one click once the CRM is back. A replayed write updates the same HubSpot
-contact and sheet row instead of adding a second one.
+list with an alert, and replayed with one click once the CRM is back. A replay does not add a second contact or
+sheet row.
 
 ![Demo, steps 6-8: a reviewed lead is accepted while the CRM answers 503, the write is retried and lands in the dead-letter list with an alert, then one click replays it once the CRM is back](docs/media/demo-960.gif)
 
