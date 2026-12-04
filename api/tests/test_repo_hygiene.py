@@ -149,7 +149,7 @@ def _confirmed_files(log_text: str) -> set[str]:
 
 
 def live_run_problems(folder: Path, log_text: str) -> list[str]:
-    on_disk = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p.name != LOG_NAME}
+    on_disk = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p != folder / LOG_NAME}
     confirmed = _confirmed_files(log_text)
     problems = [f"no 'redacted: yes' row in {LOG_NAME} for: {n}" for n in sorted(on_disk - confirmed)]
     problems += [f"'redacted: yes' row but file does not exist: {n}" for n in sorted(confirmed - on_disk)]
@@ -205,6 +205,14 @@ def test_gate_flags_yes_row_for_missing_file(tmp_path: Path) -> None:
 def test_gate_ignores_the_log_itself_and_prose(tmp_path: Path) -> None:
     (tmp_path / LOG_NAME).write_text("x", encoding="utf-8")
     assert live_run_problems(tmp_path, 'A row changes to "redacted: yes" later.\n' + HEADER) == []
+
+
+def test_gate_flags_a_nested_log_file(tmp_path: Path) -> None:
+    (tmp_path / LOG_NAME).write_text("x", encoding="utf-8")
+    nested = tmp_path / "sub" / LOG_NAME
+    nested.parent.mkdir()
+    nested.write_text("x", encoding="utf-8")
+    assert live_run_problems(tmp_path, HEADER) == [f"no 'redacted: yes' row in {LOG_NAME} for: sub/{LOG_NAME}"]
 
 
 # --- docs/TECH-EXPLAINED.md: one interview section per stack item, every link resolves ---

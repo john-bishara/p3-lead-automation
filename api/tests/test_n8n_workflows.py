@@ -315,7 +315,7 @@ def test_error_template_slack_failure_falls_back_to_email() -> None:
     escape = ".replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
     assert escape in slack[0]["parameters"]["text"]  # an error message cannot forge Slack links or mentions
     addresses = [email[0]["parameters"]["fromEmail"], email[0]["parameters"]["toEmail"]]
-    assert all(a.endswith("@example.com") for a in addresses), addresses
+    assert all(a.endswith("@example.invalid") and "CHANGE-ME" in a for a in addresses), addresses
 
 
 EVAL_SET = r"""

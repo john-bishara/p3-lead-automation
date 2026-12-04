@@ -3,9 +3,9 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Error alert + replay (template)\n**Attach it:** open the workflow you want to watch -> Workflow Settings -> Error workflow -> pick this template -> Save.\n\n**Publish it:** this workflow must be published (active). n8n does not run it for manual test executions, only for production runs.\n\n**Never** set this workflow as its own error workflow.\n\n**Before use:** pick your own Slack and SMTP credentials on the two nodes, and change the channel and the email addresses.\n\n**Slack fails?** The Slack node retries 3 times, then its error output sends the same alert by email.\n\n**Replay:** open the execution link in the alert, fix the cause, then use n8n's Retry on that execution. In the lead-automation repo this template comes from, the failed input is also kept as a dead letter and replayed from the review UI.",
+        "content": "## Error alert + replay (template)\n**Attach it:** open the workflow you want to watch -> Workflow Settings -> Error workflow -> pick this template -> Save.\n\n**Publish it:** this workflow must be published (active). n8n does not run it for manual test executions, only for production runs.\n\n**Never** set this workflow as its own error workflow.\n\n**Before use:** pick your own Slack and SMTP credentials on the two nodes, and change the channel and the email addresses.\n\n**Slack fails?** The Slack node retries 3 times, then its error output sends the same alert by email. The email fallback sends nowhere until you change both addresses (CHANGE-ME@example.invalid and CHANGE-ME-sender@example.invalid): a reserved domain never delivers, so if you skip this, a Slack failure goes unnoticed.\n\n**Replay:** open the execution link in the alert, fix the cause, then use n8n's Retry on that execution. In the lead-automation repo this template comes from, the failed input is also kept as a dead letter and replayed from the review UI.",
         "width": 520,
-        "height": 420,
+        "height": 480,
         "color": 3
       },
       "id": "f55c9537-7d34-5636-96e9-5bba9e12fcc4",
@@ -122,8 +122,8 @@
     },
     {
       "parameters": {
-        "fromEmail": "n8n-alerts@example.com",
-        "toEmail": "ops@example.com",
+        "fromEmail": "CHANGE-ME-sender@example.invalid",
+        "toEmail": "CHANGE-ME@example.invalid",
         "subject": "=n8n workflow failed: {{ $('Alert fields').first().json.workflow_name }}",
         "emailFormat": "text",
         "text": "=The Slack alert could not be sent, so this email carries it instead.\n\nWorkflow: {{ $('Alert fields').first().json.workflow_name }}\nNode: {{ $('Alert fields').first().json.failed_node }}\nMode: {{ $('Alert fields').first().json.execution_mode }}\nExecution id: {{ $('Alert fields').first().json.execution_id }}\nError: {{ $('Alert fields').first().json.error_message }}\nExecution: {{ $('Alert fields').first().json.execution_url }}\n\nReplay: open the execution and use Retry once the cause is fixed.",

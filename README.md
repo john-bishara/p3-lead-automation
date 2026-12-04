@@ -10,8 +10,8 @@ contact and sheet row instead of adding a second one.
 
 - Retries with backoff and idempotency keys on CRM and sheet writes.
 - A dead-letter list with replay for writes that still fail.
-- A person approves every reply in Slack before it is sent; uncertain or suspicious leads wait in a review queue, and
-  nothing is written until a person accepts them.
+- A person approves every reply through a signed, single-use link (in n8n it arrives in Slack) before it is sent;
+  uncertain or suspicious leads wait in a review queue, and nothing is written until a person accepts them.
 
 Short cut (44 s): [docs/demo/upwork-demo.mp4](docs/demo/upwork-demo.mp4) · full video walkthrough (83 s, silent, with
 step captions): [docs/media/demo.mp4](docs/media/demo.mp4) · voice-over script: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)

@@ -10,6 +10,10 @@ Ready-made error workflow: [`n8n/error-workflow-alert-replay.json`](../n8n/error
 (Error Trigger -> alert fields -> Slack, with an email fallback if Slack fails).
 Template import test: pending (owner to run on self-hosted n8n).
 
+**Before you attach it:** the email fallback sends nowhere until both addresses are changed. The template ships with
+`CHANGE-ME@example.invalid` (to) and `CHANGE-ME-sender@example.invalid` (from). Replace both on the "Email: Slack
+fallback" node, or a Slack failure goes unnoticed.
+
 ## 1. Intake (what to ask the client for)
 
 - **What breaks.** The workflow name, what should happen, what happens instead, and since when.
@@ -68,7 +72,9 @@ Each cause: **symptom -> how to confirm -> fix.**
    - Confirm: Workflow Settings -> Error workflow is empty, or the error workflow is not published.
    - Fix: attach an error workflow (the template above, or this repo's
      [error handler](../integrations/n8n/lead_automation_errors.workflow.json), which also writes a dead letter)
-     and publish it. It does not run for manual test executions, so test it with a production run.
+     and publish it. It does not run for manual test executions, so test it with a production run. If you use the
+     ready-made template, first change both placeholder addresses on its email fallback node: it sends nowhere until
+     you do.
 
 7. **Timezone or cron drift**
    - Symptom: a schedule runs an hour early or late, or twice or not at all around a clock change.
