@@ -3,9 +3,12 @@ for real in Node.js with n8n's variables stubbed. (Importing into n8n itself is 
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -252,3 +255,106 @@ def test_the_note_is_created_only_when_no_note_for_this_lead_exists() -> None:
     # the note body carries the same lead id the search looks for
     assert "'. Lead id ' + $('Score lead (API)').item.json.lead_id" in \
         nodes(MAIN)["HubSpot: add note to contact"]["parameters"]["jsonBody"]
+
+
+# ---------------------------------------------------------- reusable error-alert template (n8n/, not published)
+TEMPLATE = PROJECT_ROOT / "n8n" / "error-workflow-alert-replay.json"
+VALIDATOR = PROJECT_ROOT / "scripts" / "validate_n8n.py"
+URL_FALLBACK = "no execution link (the failure happened in the trigger)"
+
+
+def template() -> dict[str, Any]:
+    assert TEMPLATE.exists(), f"missing {TEMPLATE.relative_to(PROJECT_ROOT)}"
+    return json.loads(TEMPLATE.read_text(encoding="utf-8"))
+
+
+def test_error_template_validates() -> None:
+    spec = importlib.util.spec_from_file_location("validate_n8n", VALIDATOR)
+    assert spec and spec.loader
+    vn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vn)
+    assert vn.validate_workflow(template()) == []
+    # the CLI exits 0 for a missing folder, so also check it really found and checked the one file
+    res = subprocess.run([sys.executable, str(VALIDATOR), str(TEMPLATE.parent)], capture_output=True, text=True,
+                         encoding="utf-8", timeout=60)
+    assert res.returncode == 0, res.stdout
+    assert "1 workflow file(s), 0 problem(s)" in res.stdout
+
+
+def test_error_template_has_no_credential_ids() -> None:
+    with_creds = [n for n in template()["nodes"] if n.get("credentials")]
+    assert len(with_creds) >= 2  # Slack and the email fallback
+    for n in with_creds:
+        for cred_type, ref in n["credentials"].items():
+            assert "id" not in ref, (n["name"], cred_type)
+            assert re.fullmatch(r"<your .+ credential>", ref["name"]), (n["name"], ref)
+
+
+def test_error_template_is_not_its_own_error_workflow() -> None:
+    assert "errorWorkflow" not in (template().get("settings") or {})
+
+
+def test_error_template_starts_with_error_trigger() -> None:
+    wf = template()
+    triggers = by_type(wf, "errorTrigger")
+    assert len(triggers) == 1
+    assert triggers[0]["name"] not in {dst for _, _, dst in edges(wf)}  # nothing feeds the trigger
+    assert not by_type(wf, "respondToWebhook") and not by_type(wf, "webhook")
+
+
+def test_error_template_slack_failure_falls_back_to_email() -> None:
+    wf = template()
+    slack, email = by_type(wf, "slack"), by_type(wf, "emailSend")
+    assert len(slack) == 1 and len(email) == 1
+    assert slack[0]["onError"] == "continueErrorOutput"
+    assert (slack[0]["name"], 1, email[0]["name"]) in edges(wf)  # output 1 = the Slack node's error output
+    for n in slack + email:
+        assert (n["retryOnFail"], n["maxTries"], n["waitBetweenTries"]) == (True, 3, 2000), n["name"]
+    escape = ".replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+    assert escape in slack[0]["parameters"]["text"]  # an error message cannot forge Slack links or mentions
+    addresses = [email[0]["parameters"]["fromEmail"], email[0]["parameters"]["toEmail"]]
+    assert all(a.endswith("@example.com") for a in addresses), addresses
+
+
+EVAL_SET = r"""
+const [assignments, inputs] = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+const out = inputs.map(($json) => Object.fromEntries(assignments.map((a) => {
+  const expr = a.value.replace(/^=\{\{/, '').replace(/\}\}$/, '');
+  return [a.name, new Function('$json', 'return (' + expr + ');')($json)];
+})));
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@pytestmark_node
+def test_error_template_fields_work_with_and_without_execution_data(tmp_path: Path) -> None:
+    sets = by_type(template(), "set")
+    assert len(sets) == 1
+    assignments = sets[0]["parameters"]["assignments"]["assignments"]
+    full = {"execution": {"id": "231", "url": "https://n8n.example.com/workflow/1/executions/231", "mode": "trigger",
+                          "lastNodeExecuted": "HTTP Request", "error": {"message": "429 Too Many Requests"}},
+            "workflow": {"id": "1", "name": "Orders sync"}}
+    in_trigger = {"trigger": {"mode": "trigger", "error": {"message": "401 Unauthorized"}},
+                  "workflow": {"id": "1", "name": "Orders sync"}}  # n8n sends no execution{} for trigger failures
+    src, data = tmp_path / "eval_set.cjs", tmp_path / "set.json"
+    src.write_text(EVAL_SET, encoding="utf-8")
+    data.write_text(json.dumps([assignments, [full, in_trigger]]), encoding="utf-8")
+    res = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, check=True)
+    a, b = json.loads(res.stdout)
+    assert a == {"execution_url": full["execution"]["url"], "execution_id": "231", "execution_mode": "trigger",
+                 "workflow_name": "Orders sync", "failed_node": "HTTP Request", "error_message": "429 Too Many Requests"}
+    assert b["execution_url"] == URL_FALLBACK and b["error_message"] == "401 Unauthorized"
+    assert b["workflow_name"] == "Orders sync" and b["execution_id"] == "none"
+
+
+@pytestmark_node
+def test_every_expression_in_the_error_template_compiles_as_javascript(tmp_path: Path) -> None:
+    exprs = expressions(template())
+    assert len(exprs) >= 8
+    src, data = tmp_path / "compile.cjs", tmp_path / "exprs.json"
+    src.write_text(COMPILE_JS, encoding="utf-8")
+    data.write_text(json.dumps(exprs), encoding="utf-8")
+    out = subprocess.run([NODE or "node", str(src), str(data)], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, check=True)
+    assert json.loads(out.stdout) == []
